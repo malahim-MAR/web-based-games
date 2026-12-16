@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#151428" />
+    <link rel="icon" href="/src/mark.svg?inline" type="image/svg+xml" />
+    <title>Apex Rush · Palm Bay</title>
+  </head>
+  <body>
+    <canvas id="view" aria-label="3D view of the Palm Bay test grounds"></canvas>
+    <header>
+      <h1><img src="/src/mark.svg?inline" alt="" />Apex<span>Rush</span></h1>
+      <button id="fullscreen" type="button" aria-label="Expand view" title="Expand view" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="enter" d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/>
+          <path class="exit" d="M4 9h5V4m6 0v5h5M9 20v-5H4m16 0h-5v5"/>
+        </svg>
+      </button>
+    </header>
+    <footer>
+      <div class="location">
+        <div class="eyebrow">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/>
+            <circle cx="12" cy="10" r="2.6"/>
+          </svg>
+          Test grounds
+        </div>
+        <h2>Palm Bay</h2>
+      </div>
+      <div class="lighting" role="group" aria-label="Time of day">
+        <button type="button" data-light="day" aria-label="Day" aria-pressed="false" title="Day">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>
+          </svg>
+          <span>Day</span>
+        </button>
+        <button type="button" data-light="sunset" aria-label="Sunset" aria-pressed="true" title="Sunset">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 15a5 5 0 1 1 10 0M2 15h20m-17 4h14M12 3v2M3.5 7.5 5 9m15.5-1.5L19 9"/>
+          </svg>
+          <span>Sunset</span>
+        </button>
+        <button type="button" data-light="night" aria-label="Night" aria-pressed="false" title="Night">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.8 14.1A9 9 0 1 1 9.9 3.2a8 8 0 0 0 10.9 10.9Z"/>
+          </svg>
+          <span>Night</span>
+        </button>
+      </div>
+    </footer>
+    <p id="error" role="alert" hidden>This scene needs WebGL 2. Try a browser with hardware acceleration enabled.</p>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
