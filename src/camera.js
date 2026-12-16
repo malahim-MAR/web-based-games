@@ -3,9 +3,14 @@ import { PerspectiveCamera } from 'three';
 // World coordinates are in metres. Y is up, and the initial view faces -Z.
 export function createCamera() {
   const camera = new PerspectiveCamera(53, 1, 0.1, 1600);
-  camera.position.set(0, 2.3, 6);
-  camera.lookAt(0, 3.45, -20);
+  camera.rotation.set(-0.11, 0, 0, 'YXZ');
   return camera;
+}
+
+// Use the course heading for the circuit test, independent of chassis yaw.
+export function positionTestCamera(camera, position, { rx, rz }) {
+  camera.position.set(position.x - rz * 7.65, 2.6, position.z + rx * 7.65);
+  camera.rotation.y = Math.atan2(-rz, rx);
 }
 
 export function frameCamera(camera, width, height) {

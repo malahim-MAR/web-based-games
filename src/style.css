@@ -68,7 +68,7 @@ header {
   align-items: center;
 }
 
-h1, h2 {
+h1, .speed {
   margin: 0;
   text-shadow: 0 2px 16px #11122540;
 }
@@ -115,6 +115,21 @@ svg {
   fill: none;
 }
 
+#course {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: -4px;
+  width: clamp(84px, 10vw, 166px);
+  height: auto;
+  filter: drop-shadow(0 2px 4px #110e2980);
+  stroke: #161328aa;
+  stroke-width: 31;
+}
+
+#course use { stroke: white; stroke-width: 14; }
+#driver { fill: var(--accent); stroke: white; stroke-width: 9; }
+@media (max-height: 440px) { #course { top: 100%; width: 68px; } }
+
 #fullscreen, .lighting {
   border-radius: 12px;
   background: var(--panel);
@@ -142,7 +157,46 @@ footer {
 }
 
 .eyebrow svg { color: var(--accent); width: 17px; height: 17px; stroke-width: 2.5; }
-h2 { font: italic 800 clamp(48px, 5.2vw, 88px)/.96 'Barlow Condensed', sans-serif; }
+.speed {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font: italic 800 clamp(48px, 5.2vw, 88px)/.96 'Barlow Condensed', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.unit { font-size: clamp(18px, 1.6vw, 26px); color: var(--accent); }
+
+.controls {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  display: flex;
+  gap: 22px;
+  font-size: 12px;
+  letter-spacing: .1em;
+  text-shadow: 0 1px 4px #060719;
+  transition: opacity .18s;
+}
+.controls.moving { opacity: 0; }
+.controls span { display: flex; align-items: center; }
+kbd {
+  display: grid;
+  place-items: center;
+  background: var(--panel);
+  border: 1px solid #ffffff75;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  font: inherit;
+  width: 24px;
+  height: 24px;
+  margin-right: 3px;
+}
+kbd:last-child { margin-right: 8px; }
+
+@media (max-width: 890px), (max-height: 460px) {
+  .controls { display: none; }
+}
 
 .lighting {
   display: flex;
@@ -170,8 +224,9 @@ h2 { font: italic 800 clamp(48px, 5.2vw, 88px)/.96 'Barlow Condensed', sans-seri
 .lighting [aria-pressed="true"] span { display: block; margin-inline: 9px 16px; }
 .lighting [aria-pressed="true"] svg { margin-left: 16px; }
 
-#error {
+#loading, #error {
   position: fixed;
+  z-index: 1;
   inset: 40% var(--edge) auto;
   text-align: center;
   text-transform: none;
@@ -183,6 +238,6 @@ h2 { font: italic 800 clamp(48px, 5.2vw, 88px)/.96 'Barlow Condensed', sans-seri
   .lighting [aria-pressed="true"] span { display: none; }
   .lighting [aria-pressed="true"] svg { margin: 0; }
   .eyebrow { gap: 4px; letter-spacing: .12em; font-size: 10px; }
-  h2 { font-size: 40px; }
+  .speed { font-size: 40px; gap: 6px; }
   #fullscreen { padding: 8px; }
 }

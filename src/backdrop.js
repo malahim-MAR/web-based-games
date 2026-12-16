@@ -7,7 +7,7 @@ const palettes = {
   night: ['#45265b', '#2b2050', '#17133b', '#0b0d22', '#070919'],
 };
 
-// A distant skyline on one transparent plane. The silhouette is generated
+// A distant skyline on one transparent cylinder. The silhouette is generated
 // once per lighting change, so even thousands of windows cost one draw call.
 function paintSkyline(ctx, name) {
   const random = randomSequence(2512);
@@ -115,21 +115,21 @@ function palmTexture(seed) {
   return new THREE.CanvasTexture(ctx.canvas);
 }
 
-// Low foliage under the palms gives their bases a visible connection to the
-// ground. All bushes share a single geometry and draw call.
-function createFoliage() {
+// Repeat each clump as an instance along the sides of the actual circuit.
+function createFoliage({ sections, halfWidth }) {
   const random = randomSequence(618);
   const shrubs = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1),
     new THREE.MeshLambertMaterial({ flatShading: true }),
-    440,
+    sections.length * 4,
   );
   const transform = new THREE.Object3D();
   const tint = new THREE.Color();
   for (let i = 0; i < shrubs.count; i++) {
-    const side = i % 2 ? 1 : -1;
-    const size = 0.65 + random() * 1.8;
-    transform.position.set(side * (16 + random() * 5), 0, 6 - i * 0.45);
+    const { x, z, rx, rz } = sections[Math.floor(i / 4)];
+    const size = 0.5 + random() * 1.65;
+    const offset = (i % 2 ? 1 : -1) * (halfWidth + 5 + random() * 7);
+    transform.position.set(x + offset * rx, 0, z + offset * rz);
     transform.rotation.y = random() * Math.PI;
     transform.scale.set(2.6, size * 0.76, 3.2);
     transform.updateMatrix();
@@ -139,43 +139,55 @@ function createFoliage() {
   return shrubs;
 }
 
-export function createBackdrop() {
+function createPalms({ sections, halfWidth }) {
+  const random = randomSequence(971);
+  const transform = new THREE.Object3D();
+  const geometry = new THREE.PlaneGeometry(0.75, 1);
+  const trees = [[], [], []];
+  for (const side of [-1, 1]) {
+    for (let i = 7; i < sections.length; i += 3 + Math.floor(random() * 10)) {
+      const { x, z, rx, rz } = sections[i];
+      const offset = side * (halfWidth + 7.5 + random() * 5);
+      const height = 6.5 + random() * 6;
+      transform.position.set(x + rx * offset, height / 2 - 0.1, z + rz * offset);
+      transform.rotation.y = Math.atan2(-rz, rx) - side * 0.55;
+      transform.scale.set(height, height, 1);
+      transform.updateMatrix();
+      trees[Math.floor(random() * trees.length)].push(transform.matrix.clone());
+    }
+  }
+  return [6123, 42, 958].map((seed, i) => {
+    const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({
+      map: palmTexture(seed), side: THREE.DoubleSide, alphaTest: 0.28, alphaToCoverage: true,
+    }), trees[i].length);
+    trees[i].forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+    return mesh;
+  });
+}
+
+export function createBackdrop(track) {
   const group = new THREE.Group();
   const ctx = drawingSurface(4096, 384);
   const map = new THREE.CanvasTexture(ctx.canvas);
   map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.repeat.x = -2;
+  map.offset.x = 0.5;
   const city = new THREE.Mesh(
-    new THREE.PlaneGeometry(1536, 144),
-    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+    new THREE.CylinderGeometry(760, 760, 218, 128, 1, true),
+    new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, transparent: true, depthWrite: false }),
   );
-  city.position.set(0, 60, -420);
-  group.add(city);
+  const foliage = createFoliage(track);
+  const palms = createPalms(track);
+  group.add(city, foliage, ...palms);
 
-  const trees = [
-    [-21, 20, 12], [-17, 23, 12], [-19, 32, 9], [-17, 38, 7], [-18, 49, 10],
-    [-17, 68, 8], [-18, 78, 7], [-19, 102, 10], [-17, 131, 8],
-    [20, 19, 12], [18, 24, 13], [18, 29, 8], [19, 33, 7], [18, 44, 10],
-    [17, 55, 6], [18, 71, 5], [17, 95, 8], [18, 117, 7], [19, 144, 10],
-  ];
-  const foliage = createFoliage();
-  group.add(foliage);
-  const leaves = [6123, 42, 958].map(seed => new THREE.MeshBasicMaterial({
-    map: palmTexture(seed), transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    forceSinglePass: true,
-  }));
-  const geometry = new THREE.PlaneGeometry(0.75, 1);
-  for (const [index, [x, distance, height]] of trees.entries()) {
-    const tree = new THREE.Mesh(geometry, leaves[index % leaves.length]);
-    tree.scale.set(-Math.sign(x) * height, height, 1);
-    tree.position.set(x, height / 2, 6 - distance);
-    group.add(tree);
-  }
-
+  group.recenter = ({ x, z }) => city.position.set(x, 91, z);
+  group.recenter(track.sections[0]);
   group.setLighting = name => {
     paintSkyline(ctx, name);
     map.needsUpdate = true;
     foliage.material.color.set(palettes[name][4]);
-    for (const leaf of leaves) leaf.color.set(palettes[name][4]);
+    for (const tree of palms) tree.material.color.set(palettes[name][4]);
   };
   return group;
 }

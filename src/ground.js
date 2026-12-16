@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { drawingSurface, noiseTexture, randomSequence } from './textures.js';
 
-// Paint and rubber scuffs are baked into the asphalt. The entire test area
-// remains a single level plane at y = 0, with no road or collision geometry.
+// The centre 16 m of the tile spans the road. U goes from left to right,
+// and V repeats along the circuit once per 32 metres.
 function asphalt() {
   const ctx = drawingSurface(2048, 2048);
   const random = randomSequence(613);
@@ -19,20 +19,18 @@ function asphalt() {
   for (const side of [-1, 1]) {
     ctx.save();
     ctx.scale(side, 1);
-    ctx.fillStyle = '#cdc7b8';
-    ctx.fillRect(3.52, -16, 0.16, 32);
+    ctx.fillStyle = '#dedbcd';
+    ctx.fillRect(6.34, -16, 0.16, 32);
     ctx.fillStyle = '#ffa02e';
-    ctx.fillRect(3.84, -16, 0.32, 32);
-    ctx.fillRect(4.29, -16, 0.075, 32);
+    ctx.fillRect(6.65, -16, 0.09, 32);
+    ctx.fillStyle = '#292a35';
+    ctx.fillRect(6.88, -16, 1.3, 32);
     for (let z = -16; z < 16; z += 2) {
-      ctx.fillStyle = '#aba8a1';
-      ctx.beginPath();
-      ctx.moveTo(4.7, z);
-      ctx.lineTo(5.95, z + 0.88);
-      ctx.lineTo(5.95, z + 1.26);
-      ctx.lineTo(4.7, z + 0.38);
-      ctx.fill();
+      ctx.fillStyle = z % 4 ? '#f14c24' : '#e6e1d3';
+      ctx.fillRect(6.94, z, 0.94, 1.99);
     }
+    ctx.fillStyle = '#10112250';
+    ctx.fillRect(7.52, -16, 0.48, 32);
     ctx.restore();
   }
 
@@ -64,21 +62,27 @@ function asphalt() {
   return new THREE.CanvasTexture(ctx.canvas);
 }
 
-export function createGround(anisotropy) {
-  const size = 640;
+export function createAsphalt(anisotropy) {
   const map = asphalt();
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.setScalar(size / 32);
-  map.offset.setScalar(0.5);
+  map.repeat.x = 0.5;
+  map.offset.x = 0.25;
   map.anisotropy = Math.min(anisotropy, 8);
   const bumpMap = noiseTexture(512);
-  bumpMap.repeat.setScalar(size / 14);
+  bumpMap.repeat.y = 2;
   bumpMap.anisotropy = Math.min(anisotropy, 4);
-  const material = new THREE.MeshPhongMaterial({
+  return new THREE.MeshPhongMaterial({
     map, bumpMap, bumpScale: 0.018, specularMap: bumpMap, specular: 0x838390, shininess: 36,
   });
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(size, size), material);
+}
+
+export function createGround() {
+  const plane = new THREE.Mesh(
+    new THREE.PlaneGeometry(3200, 3200),
+    new THREE.MeshLambertMaterial({ color: 0x605745 }),
+  );
   plane.rotation.x = -Math.PI / 2;
+  plane.position.y = -0.09;
   return plane;
 }
