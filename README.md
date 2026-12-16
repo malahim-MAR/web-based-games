@@ -1,6 +1,7 @@
 # Apex Rush
 
-Stage 4 puts the supplied Lamborghini Diablo GT on the Palm Bay circuit.
+Stage 5 adds a third-person chase camera to the Lamborghini Diablo GT on
+the Palm Bay circuit.
 The 1.67 km closed loop is 16 m wide, with a checkered stripe, striped
 curbs, direction signs and continuous guardrails. Four wheel raycasts
 support the chassis.
@@ -14,12 +15,13 @@ support the chassis.
 
 Follow the map clockwise. Turn right at the first set of chevrons, or run
 wide to test the outside rail. Glancing hits let you slide along the edge.
-Sharper hits cost more speed. The test camera points along the road, so
-you can see the car's angle in each bend. Select day, sunset, or night to
-check the lighting. The upper-right control expands the view.
+Sharper hits cost more speed. The camera follows the car's heading, keeping
+the horizon level as the suspension moves. It stays behind the car in
+reverse and rises if a rail crowds the view. Select day, sunset, or night
+to check the lighting. The upper-right control expands the view.
 
-This is free driving. Chase-camera smoothing comes in step 5, followed by
-checkpoints and lap timing in step 6. R returns to the starting grid.
+This is free driving. R returns the car and camera to the starting grid.
+Checkpoints and lap timing come in step 6.
 
 ## Run locally
 
@@ -33,7 +35,7 @@ npm install && npm run dev
 Open the local URL printed by Vite. For a portable copy, run `npm run build`
 and open `dist/index.html` in a browser. The build embeds the scripts, fonts,
 styles and `assets/2000_lamborghini_diablo_gt.glb`. The other two GLBs stay
-out of the bundle. Run `npm test` for the suspension, rail, and full-loop checks.
+out of the bundle. Run `npm test` for the suspension, rail, camera and full-loop checks.
 
 ## Scene
 
@@ -50,7 +52,8 @@ out of the bundle. Run `npm test` for the suspension, rail, and full-loop checks
 - `src/road.js` sweeps the road and guardrail profiles through those samples.
   The vehicle checks its footprint against the same edges at every physics tick.
 - `src/scene.js` sets up the renderer and lighting presets.
-- `src/camera.js` handles perspective and responsive framing.
+- `src/camera.js` smooths the chase position and look-at point independently
+  using time-based lerps. It handles rail clearance and responsive framing.
 - `src/ground.js`, `src/skybox.js`, and `src/backdrop.js` build the environment.
 - `src/ui.js` manages the HTML overlay.
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createCamera, frameCamera, positionTestCamera } from './camera.js';
+import { createChaseCamera, frameCamera } from './camera.js';
 import { createGround } from './ground.js';
 import { createSkybox } from './skybox.js';
 import { createBackdrop } from './backdrop.js';
@@ -29,7 +29,9 @@ const lighting = {
 export async function createScene(canvas, context, drive, car, track) {
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   const scene = new THREE.Scene();
-  const camera = createCamera();
+  const chase = createChaseCamera(track);
+  const { camera } = chase;
+  chase.reset(drive.body);
   const sky = createSkybox();
   const background = createBackdrop(track);
   const road = createRoad(track, renderer.capabilities.getMaxAnisotropy());
@@ -41,9 +43,9 @@ export async function createScene(canvas, context, drive, car, track) {
   let environment;
   let currentLighting;
 
-  function render() {
+  function render(seconds = 0) {
     car.sync(drive);
-    positionTestCamera(camera, car.position, track.project(car.position));
+    if (seconds > 0) chase.update(drive.body, seconds);
     background.recenter(car.position);
     renderer.render(scene, camera);
   }
@@ -86,5 +88,12 @@ export async function createScene(canvas, context, drive, car, track) {
   // Finish compiling the GLB materials before the first driving input.
   await renderer.compileAsync(scene, camera);
   canvas.addEventListener('webglcontextrestored', () => setLighting(currentLighting));
-  return { resize, setLighting, render };
+  return {
+    resize, setLighting, render,
+    resetCamera() {
+      chase.reset(drive.body);
+      render();
+    },
+    get isSettling() { return chase.isSettling; },
+  };
 }

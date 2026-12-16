@@ -192,13 +192,14 @@ export function createTestDrive(track) {
     }
   }
 
-  function advance(seconds, input) {
+  function advance(seconds, input, onStep) {
     // Limit catch-up work after a dropped frame or a tab switch.
     accumulator += Math.min(seconds, 0.1);
     // Round off tiny remainders so a 144 Hz display doesn't lose a tick
     // when the accumulated time lands just below the step boundary.
     while (accumulator >= step - 1e-10) {
       drive(input);
+      onStep?.(body.previousPosition, body.position, step);
       accumulator = Math.max(0, accumulator - step);
     }
     const blend = accumulator / step;
@@ -213,11 +214,15 @@ export function createTestDrive(track) {
     }
   }
 
-  function reset() {
+  function reset(gate) {
     accumulator = steering = shiftDelay = deflection = 0;
     braking = false;
     body.position.copy(body.initPosition);
     body.quaternion.copy(body.initQuaternion);
+    if (gate) {
+      body.position.set(gate.x, rideHeight, gate.z);
+      body.quaternion.setFromEuler(0, Math.atan2(-gate.rz, gate.rx), 0);
+    }
     body.previousPosition.copy(body.position);
     body.previousQuaternion.copy(body.quaternion);
     body.interpolatedPosition.copy(body.position);

@@ -141,7 +141,7 @@ function createGrid(track) {
     new THREE.PlaneGeometry(track.halfWidth * 1.72, track.halfWidth * 0.215),
     new THREE.MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
   );
-  const s = track.sections[4];
+  const s = track.checkpoints[0];
   stripe.position.set(s.x, 0, s.z);
   stripe.rotation.set(-Math.PI / 2, Math.atan2(-s.rz, s.rx), 0, 'YXZ');
   return stripe;

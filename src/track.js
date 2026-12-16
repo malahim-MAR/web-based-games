@@ -66,5 +66,8 @@ export function createTrack(layout = palmBay, width = 16) {
     return { index, fraction, x, z, rx: nx * scale, rz: nz * scale, offset };
   }
 
-  return { sections, length, halfWidth, project };
+  // The first gate is the painted stripe, roughly eight metres ahead of spawn.
+  const checkpoints = Array.from({ length: 12 }, (_, n) =>
+    sections[(4 + Math.round(n * count / 12)) % count]);
+  return { sections, length, halfWidth, project, checkpoints };
 }

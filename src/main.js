@@ -20,7 +20,7 @@ async function start() {
     drive.reset();
     updateMap(drive.body.position);
     updateSpeed(0);
-    scene.render();
+    scene.resetCamera();
   }, wake);
   bindSceneControls(scene.setLighting);
   window.addEventListener('resize', scene.resize);
@@ -52,21 +52,21 @@ async function start() {
 
   function frame() {
     const now = performance.now();
-    const seconds = (now - previousTime) / 1000;
+    const seconds = Math.min((now - previousTime) / 1000, 0.1);
     stop();
     if (document.hidden) return;
     drive.advance(seconds, input);
     updateMap(drive.body.interpolatedPosition);
-    scene.render();
+    scene.render(seconds);
     updateSpeed(drive.speed);
-    if (input.forward || input.reverse || input.left || input.right || drive.isMoving) {
+    if (input.forward || input.reverse || input.left || input.right || drive.isMoving || scene.isSettling) {
       previousTime = now;
       schedule();
     }
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stop();
-    else if (drive.isMoving) wake();
+    else if (drive.isMoving || scene.isSettling) wake();
   });
 }
 
