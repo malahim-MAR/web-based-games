@@ -1,42 +1,21 @@
 import * as THREE from 'three';
 import { createChaseCamera } from './camera.js';
 import { createAsphalt, createGround } from './ground.js';
-import { createSkybox } from './skybox.js';
+import { createEnvironment } from './environment.js';
 import { createBackdrop } from './backdrop.js';
 import { createLandscape } from './landscape.js';
 import { createRoad } from './road.js';
 import { createSkids } from './skids.js';
 import { createStuntModels } from './stunt-models.js';
 
-const lighting = {
-  day: {
-    direction: [0.28, 0.26, -1],
-    sunlight: 0xfff3d9, intensity: 3.6, ambient: 0xd6edff,
-    sky: [0xfff9de, 0x98e2ff, 0x3da6ee, 0x0b478b],
-    cloud: [0xaccde7, 0xffffff], glow: 0xb3afa0, radius: 0.037,
-  },
-  sunset: {
-    direction: [0.25, 0.115, -1],
-    sunlight: 0xffa45e, intensity: 5.6, ambient: 0xe1c6fa,
-    sky: [0xffae49, 0xff7762, 0x8c4997, 0x242764],
-    cloud: [0x653c81, 0xffac79], glow: 0xffab36, radius: 0.061,
-  },
-  night: {
-    direction: [0.24, 0.225, -1],
-    sunlight: 0xa6c7ff, intensity: 1.8, ambient: 0x747ccd,
-    sky: [0xf07877, 0x48367a, 0x161d51, 0x050a22],
-    cloud: [0x0c1642, 0x593f80], glow: 0x829fff, radius: 0.034,
-  },
-};
-
 const daylight = {
   'red-mesa': {
-    ...lighting.day, direction: [-0.77, 0.66, 0.39],
+    direction: [-0.77, 0.66, 0.39],
     ambient: 0xffd4c6, sunlight: 0xffedcf, intensity: 3.35,
     sky: [0xffdcad, 0x92cae0, 0x469bca, 0x175889],
   },
   'frost-ridge': {
-    ...lighting.day, direction: [0.79, 0.56, 0.16],
+    direction: [0.79, 0.56, 0.16],
     sunlight: 0xfffaff, ambient: 0xc8e4ff,
     sky: [0xe5f9ff, 0x9fd6ff, 0x3887d5, 0x12306a],
   },
@@ -59,24 +38,21 @@ function removeCourse(group, asphalt) {
 }
 
 export async function createScene(canvas, context, field, models, track) {
-  const renderer = new THREE.WebGLRenderer({ canvas, context });
-  const scene = new THREE.Scene();
+  const environment = createEnvironment(canvas, context);
+  const { renderer, scene } = environment;
   let chase, camera, course, background, stunts;
   const skids = createSkids();
-  const sky = createSkybox();
   const asphalt = createAsphalt(renderer.capabilities.getMaxAnisotropy());
   const ground = createGround();
-  const ambient = new THREE.HemisphereLight(0xffffff, 0x82748f, 1.65);
-  const sun = new THREE.DirectionalLight();
   const cars = new THREE.Group();
   cars.add(...Object.values(models));
   function setRoles() {
     for (const racer of field.racers) models[racer.id].setRival(racer !== field.player);
   }
   setRoles();
-  scene.add(sky, ground, skids, ambient, sun, cars);
+  scene.add(ground, skids, cars);
   const reflections = new THREE.PMREMGenerator(renderer);
-  let environment;
+  let reflectionMap;
   let currentLighting;
 
   function buildCourse(nextTrack) {
@@ -124,37 +100,33 @@ export async function createScene(canvas, context, field, models, track) {
 
   function applyLighting(name) {
     currentLighting = name;
-    const preset = name === 'day' ? daylight[track.id] ?? lighting.day : lighting[name];
-    sun.position.fromArray(preset.direction).multiplyScalar(100);
-    sun.color.setHex(preset.sunlight);
-    sun.intensity = preset.intensity;
-    ambient.color.setHex(preset.ambient);
-    ambient.groundColor.setHex(track.id === 'frost-ridge' ? 0x839dd0 : 0x82748f);
+    const preset = environment.setLighting(name, {
+      ...(name === 'day' && daylight[track.id]),
+      groundColor: track.id === 'frost-ridge' ? 0x839dd0 : 0x82748f,
+    });
     // Keep the same shader variant on every circuit. Palm Bay's haze is
     // painted into the skyline, so its fog begins beyond the far plane.
     const clear = track.id === 'palm-bay';
     scene.fog = new THREE.Fog(preset.sky[0], clear ? 1800 : 40, clear ? 2200 : 680);
-    sky.setLighting(name, preset);
     background.setLighting(name);
 
     // Capture the surroundings for the GLB's metallic paint.
     const car = models[field.player.id];
     cars.visible = stunts.visible = false;
     scene.environment = null;
-    environment?.dispose();
-    environment = reflections.fromScene(scene, 0, 0.1, camera.far, {
+    reflectionMap?.dispose();
+    reflectionMap = reflections.fromScene(scene, 0, 0.1, camera.far, {
       size: 128, position: new THREE.Vector3(car.position.x, 1.2, car.position.z),
     });
-    scene.environment = environment.texture;
+    scene.environment = reflectionMap.texture;
     cars.visible = stunts.visible = true;
   }
 
   function resize() {
-    const { clientWidth: width, clientHeight: height } = canvas;
-    if (!width || !height) return;
-    renderer.setDrawingBufferSize(width, height, Math.min(window.devicePixelRatio, 2));
-    chase.resize(width, height);
-    render();
+    environment.resize((width, height) => {
+      chase.resize(width, height);
+      render();
+    });
   }
 
   function setLighting(name) {

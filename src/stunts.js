@@ -13,13 +13,25 @@ function rotation(t) {
   return (t - ramp / 2) / (1 - ramp);
 }
 
-export function createStunts(jump, addNitro) {
+export const stuntTypes = ['roll', 'spin', 'front', 'back'];
+
+export function createStunts(jump, addNitro, chassis) {
   let active, queued, held, result;
   let elapsed = 0;
   let duration = 0;
   let angle = 0;
   let direction = 1;
   const completed = [];
+  // The bumpers sweep a much larger circle than the roof in a barrel roll.
+  // Check both ends of the steep part of a flip against the ballistic arc.
+  const flipClearance = (chassis.front + chassis.rear) / 2 + 0.18 - chassis.rideHeight - 0.26;
+
+  function flipDuration() {
+    const seconds = Math.min(turnTime, jump.timeLeft - 0.21);
+    if (seconds < fastestTurn || jump.clearanceAt(seconds * 0.2) < flipClearance ||
+        jump.clearanceAt(seconds * 0.8) < flipClearance) return 0;
+    return seconds;
+  }
 
   function tick(dt, input, turn) {
     const key = input.stunt;
@@ -40,12 +52,13 @@ export function createStunts(jump, addNitro) {
     // Allow one buffered press during a turn. A held key only fires once.
     if (pressed) queued = pressed;
     if (!active && queued) {
-      const available = jump.timeLeft - landingTime;
+      const flip = queued === 'front' || queued === 'back';
+      const available = flip ? flipDuration() : jump.timeLeft - landingTime;
       if (available >= fastestTurn) {
         active = queued;
         duration = Math.min(turnTime, available);
         elapsed = 0;
-        direction = Math.sign(turn) || (active === 'roll' ? 1 : -1);
+        direction = flip ? (active === 'front' ? -1 : 1) : Math.sign(turn) || (active === 'roll' ? 1 : -1);
       }
       queued = undefined;
     }
@@ -71,10 +84,13 @@ export function createStunts(jump, addNitro) {
     },
     get roll() { return active === 'roll' ? angle : 0; },
     get spin() { return active === 'spin' ? angle : 0; },
+    get flip() { return active === 'front' || active === 'back' ? angle : 0; },
+    get angle() { return angle; },
     get active() { return active; },
     get queued() { return queued; },
     get completed() { return completed; },
     get result() { return result; },
     get canStart() { return !active && jump.timeLeft >= fastestTurn + landingTime; },
+    get canFlip() { return jump.approaching || (!active && jump.airTime > 0 && flipDuration() > 0); },
   };
 }

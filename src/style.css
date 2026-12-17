@@ -273,8 +273,9 @@ footer {
   left: 50%;
   transform: translateX(-50%);
   bottom: 0;
-  display: flex;
-  gap: 22px;
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  gap: 8px 24px;
   font-size: 12px;
   letter-spacing: .1em;
   text-shadow: 0 1px 4px #060719;
@@ -282,10 +283,7 @@ footer {
 }
 .controls.moving { opacity: 0; }
 @media (max-width: 1260px) {
-  .controls { gap: 12px; }
-}
-@media (max-width: 1190px) {
-  .controls { display: grid; grid-template-columns: repeat(3, max-content); gap: 8px 24px; }
+  .controls { gap: 8px 12px; font-size: 11px; }
 }
 .controls span { display: flex; align-items: center; }
 kbd {
@@ -366,7 +364,22 @@ kbd:only-child { min-width: 24px; width: auto; padding-inline: 4px; }
   #drift { font-size: 16px; }
 }
 
-@media (max-width: 1060px), (max-height: 460px) {
+@media (max-width: 1060px) {
+  .controls {
+    left: auto;
+    right: 0;
+    bottom: 66px;
+    transform: none;
+    display: flex;
+    font-size: 10px;
+  }
+  .controls span:not(.corner-key) { display: none; }
+  .controls kbd { height: 19px; min-width: 14px; margin-right: 5px; }
+}
+@media (max-width: 460px) {
+  .controls { flex-direction: column; align-items: end; gap: 5px; bottom: 56px; }
+}
+@media (max-height: 460px) {
   .controls { display: none; }
 }
 
@@ -514,6 +527,36 @@ dialog p { font-size: 14px; text-transform: none; line-height: 1.4; color: #cac9
   font: 700 11px 'Barlow', sans-serif;
 }
 #start-race:hover, #again:hover { filter: brightness(1.12); }
+.mode-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid #ffffff55;
+  background: #11132bd9;
+  pointer-events: auto;
+  color: white;
+  text-decoration: none;
+  font-size: 13px;
+  letter-spacing: .08em;
+}
+.mode-link svg { color: #ff956e; }
+.mode-link:hover { background: #292b44; border-color: white; }
+#start-lights .mode-link { transform: skew(-10deg); }
+#start-race[hidden] + .mode-link { display: none; }
+@media (max-width: 610px) {
+  #start-lights .mode-link {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%) skew(-10deg);
+    padding: 7px 14px;
+    font-size: 12px;
+  }
+  .mode-link svg { width: 18px; height: 18px; }
+}
 #countdown {
   font: 400 clamp(66px, min(17vh, 27vw), 170px)/1 'Russo One', sans-serif;
   transform: skew(-10deg);
@@ -553,7 +596,10 @@ dialog p { font-size: 14px; text-transform: none; line-height: 1.4; color: #cac9
   border-left: 4px solid #ffb34a;
 }
 #stunt-hint kbd { margin: 0; font-style: normal; height: 21px; min-width: 22px; }
+#stunt-hint.low :is([data-move="front"], [data-move="back"]) { opacity: .4; }
 #stunt-hint[data-queued="roll"] [data-move="roll"] kbd,
+#stunt-hint[data-queued="front"] [data-move="front"] kbd,
+#stunt-hint[data-queued="back"] [data-move="back"] kbd,
 #stunt-hint[data-queued="spin"] [data-move="spin"] kbd {
   background: #ffbf50;
   color: #191429;
@@ -580,9 +626,13 @@ dialog p { font-size: 14px; text-transform: none; line-height: 1.4; color: #cac9
 @media (max-width: 1120px) {
   #stunt-hud { top: max(23vh, 150px); }
 }
+@media (max-width: 720px) {
+  #stunt-hint { display: grid; grid-template-columns: repeat(2, max-content); gap: 5px 16px; }
+}
 @media (max-width: 390px) {
   #stunt-hud { font-size: 13px; }
   #stunt-hint { font-size: 15px; gap: 10px; }
+  #trick { font-size: 12px; gap: 8px; }
 }
 @media (max-height: 480px) {
   #stunt-hud { left: 12px; top: auto; bottom: 124px; transform: skew(-9deg); justify-items: start; }

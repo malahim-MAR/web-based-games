@@ -1,5 +1,6 @@
 import { Vec3 } from 'cannon-es';
 import { steeringLimit } from './vehicle.js';
+import { stuntTypes } from './stunts.js';
 
 // Speeds are in metres per second. Each pilot has a preferred line and
 // a slightly different rhythm on top of the speed limit for the bend.
@@ -72,7 +73,7 @@ export function createPilot(track, slot) {
     input.forward = speed < pace;
     input.reverse = speed > pace + 4;
     // Use the same ramp buffer, time limit and landing reward as the player.
-    input.stunt = drive.jump.onRamp ? ((race.lap + slot) % 2 ? 'spin' : 'roll') : undefined;
+    input.stunt = drive.jump.onRamp ? stuntTypes[(race.lap + slot) % stuntTypes.length] : undefined;
     input.boost = drive.nitro > 0 && racers[0].progress - progress > 15 &&
       speed > 18 && speed < pace - 2 && Math.abs(bend) < 0.006;
   }

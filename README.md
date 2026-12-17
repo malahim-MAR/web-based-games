@@ -3,6 +3,15 @@
 Stage 12 adds barrel rolls, flat spins and nitro rewards for landing stunts.
 Choose from four cars and race three AI drivers over three laps.
 
+## Freestyle scene preview
+
+Select **Freestyle** on the starting grid or open `/freestyle.html` on the
+Vite server. This first step previews the Palm Bay waterfront. Drag to look
+around and double-click the scene to reset the camera. Switch between Day,
+Sunset and Night to check the sky, skyline and reflections. Use the expand
+button to hide the overlay, or **Racing** to return to the starting grid.
+Vehicle selection and movement will come in later steps.
+
 ## Choose a track
 
 Use **Choose track** beside **Start race** to see a preview and lap distance.
@@ -135,9 +144,10 @@ from the repository root.
 npm install && npm run dev
 ```
 
-Open the local URL printed by Vite. For a portable copy, run `npm run build`
-and open `dist/index.html` in a browser. The build embeds the scripts, fonts,
-styles and all four car GLBs. Run `npm test` for the handling, rail,
+Open the local URL printed by Vite. For a portable copy, run `npm run build`.
+Open `dist/index.html` for Racing or `dist/freestyle.html` for Freestyle.
+Each page embeds its own assets. Keep the files together to switch modes.
+Run `npm test` for the handling, rail,
 camera, drift, nitro, jump, stunt, pickup, countdown, checkpoint, race timing and AI checks.
 
 ## Scene
@@ -164,7 +174,11 @@ camera, drift, nitro, jump, stunt, pickup, countdown, checkpoint, race timing an
 - `src/stunt-models.js` builds the decks and glowing nitro tokens in Three.js.
 - `src/road.js` sweeps the road and guardrail profiles through those samples.
   The vehicle checks its footprint against the same edges at every physics tick.
-- `src/scene.js` sets up the renderer and lighting presets.
+- `src/environment.js` creates the renderer, skybox and lighting for each mode.
+- `src/scene.js` assembles the racing scene and course-specific lighting.
+- `src/main-freestyle.js` sets up the independent preview camera and
+  `src/waterfront.js` adds the Palm Bay scenery.
+- `src/scene-controls.js` binds time of day and fullscreen controls in both modes.
 - `src/camera.js` smooths the chase position and look-at point independently
   using time-based lerps. It handles rail clearance and responsive framing.
 - `src/ground.js`, `src/skybox.js`, `src/backdrop.js` and `src/landscape.js`

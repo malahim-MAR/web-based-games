@@ -1,6 +1,8 @@
+const stuntKeys = { KeyQ: 'roll', KeyE: 'spin', KeyF: 'front', KeyB: 'back' };
 const driveKeys = new Set([
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyR', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight', 'Space',
+  'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyR', 'KeyX', 'ShiftLeft', 'ShiftRight', 'Space',
+  ...Object.keys(stuntKeys),
 ]);
 
 export function bindDrivingKeys(reset, wake) {
@@ -17,12 +19,14 @@ export function bindDrivingKeys(reset, wake) {
     if (event.repeat) return;
     if (event.code === 'KeyR') {
       held.delete('Space');
+      held.delete('KeyX');
+      held.delete('ShiftLeft');
+      held.delete('ShiftRight');
       stuntPress = undefined;
       reset();
     } else {
       held.add(event.code);
-      if (event.code === 'KeyQ') stuntPress = 'roll';
-      if (event.code === 'KeyE') stuntPress = 'spin';
+      if (stuntKeys[event.code]) stuntPress = stuntKeys[event.code];
       wake();
     }
   });
@@ -38,9 +42,12 @@ export function bindDrivingKeys(reset, wake) {
       stuntPress = undefined;
       return pressed;
     },
-    get stunt() { return held.has('KeyQ') ? 'roll' : held.has('KeyE') ? 'spin' : undefined; },
-    get drift() { return held.has('ShiftLeft') || held.has('ShiftRight'); },
-    get boost() { return held.has('Space'); },
+    get stunt() {
+      for (const code of held) if (stuntKeys[code]) return stuntKeys[code];
+    },
+    get brake() { return held.has('Space'); },
+    get drift() { return held.has('KeyX'); },
+    get boost() { return held.has('ShiftLeft') || held.has('ShiftRight'); },
     get forward() { return held.has('KeyW') || held.has('ArrowUp'); },
     get reverse() { return held.has('KeyS') || held.has('ArrowDown'); },
     get left() { return held.has('KeyA') || held.has('ArrowLeft'); },

@@ -134,7 +134,7 @@ function createMixer(ctx) {
       const pitch = idle + (engine[1] - idle) * rev * (throttle ? 1 : 0.85);
       exhaust.set(pitch, throttle ? 0.2 : 0.065 + 0.04 * rev);
       rumble.set(pitch * 0.502, throttle ? 0.17 : 0.06);
-      const sweep = Math.abs(Math.sin((drive.stunts.roll || drive.stunts.spin) * 0.5));
+      const sweep = Math.abs(Math.sin(drive.stunts.angle * 0.5));
       air.set(420 + speed * 9 + 1800 * sweep, speed * (airborne ? 0.006 + sweep * 0.003 : 0.002));
       const slide = drive.drifting ? Math.min(1, Math.abs(drive.slipAngle) * 4) : 0;
       tires.set(1520 + speed * 8, slide * 0.53);

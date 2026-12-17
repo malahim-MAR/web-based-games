@@ -72,7 +72,7 @@ function paintSkyline(ctx, name) {
 }
 
 // Draw a bent trunk and arching, feathered fronds as a reusable tree cutout.
-function palmTexture(seed) {
+export function palmTexture(seed) {
   const ctx = drawingSurface(768, 1024);
   const random = randomSequence(seed);
   ctx.fillStyle = ctx.strokeStyle = 'white';
@@ -165,8 +165,7 @@ function createPalms({ sections, halfWidth }) {
   });
 }
 
-export function createBackdrop(track) {
-  const group = new THREE.Group();
+export function createSkyline() {
   const ctx = drawingSurface(4096, 384);
   const map = new THREE.CanvasTexture(ctx.canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -177,6 +176,18 @@ export function createBackdrop(track) {
     new THREE.CylinderGeometry(760, 760, 218, 128, 1, true),
     new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, transparent: true, depthWrite: false }),
   );
+  city.position.y = 91;
+  city.setLighting = name => {
+    paintSkyline(ctx, name);
+    map.needsUpdate = true;
+    return palettes[name][4];
+  };
+  return city;
+}
+
+export function createBackdrop(track) {
+  const group = new THREE.Group();
+  const city = createSkyline();
   const foliage = createFoliage(track);
   const palms = createPalms(track);
   group.add(city, foliage, ...palms);
@@ -184,10 +195,9 @@ export function createBackdrop(track) {
   group.recenter = ({ x, z }) => city.position.set(x, 91, z);
   group.recenter(track.sections[0]);
   group.setLighting = name => {
-    paintSkyline(ctx, name);
-    map.needsUpdate = true;
-    foliage.material.color.set(palettes[name][4]);
-    for (const tree of palms) tree.material.color.set(palettes[name][4]);
+    const tint = city.setLighting(name);
+    foliage.material.color.set(tint);
+    for (const tree of palms) tree.material.color.set(tint);
   };
   return group;
 }

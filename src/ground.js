@@ -34,8 +34,16 @@ function asphalt() {
     ctx.restore();
   }
 
-  ctx.fillStyle = '#adaaa3';
-  for (let z = -15; z < 16; z += 8) ctx.fillRect(-0.085, z, 0.17, 2.5);
+  // Four 3.2 m lanes between the solid edge lines. Paint the two centre
+  // stripes together so all four rows of dashes repeat through the UV seam.
+  for (let z = -15; z < 16; z += 8) {
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#f2efe2';
+      ctx.fillRect(side * 3.2 - 0.09, z, 0.18, 3.8);
+      ctx.fillStyle = '#ffca57';
+      ctx.fillRect(side * 0.15 - 0.065, z, 0.13, 3.8);
+    }
+  }
   for (const [x, z, r, start, end] of [
     [-11, 7, 11.5, -1.55, 0.2], [-10, 6, 11, -1.54, 0.4],
     [9, 8, 11.5, 3.4, 4.7],

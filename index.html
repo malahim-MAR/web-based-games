@@ -9,7 +9,7 @@
   </head>
   <body>
     <canvas id="view" aria-label="Palm Bay circuit" aria-describedby="instructions"></canvas>
-    <p id="instructions" hidden>Choose a track or press Enter to start. Drive with WASD or arrow keys. Drive over arrow ramps to jump. On a ramp or in the air, press Q for a barrel roll or E for a flat spin. Land a full turn to earn 30% nitro. Collect blue bolts or hold Shift while steering to charge nitro. Hold Space to boost. Press R to recover. Press M to toggle sound.</p>
+    <p id="instructions" hidden>Choose a track or press Enter to start. Drive with WASD or arrow keys. Hold Shift for nitro. Press Space to brake, or steer with Space for a tight turn. Steer with X to drift under power. At a ramp or in the air, use Q for a barrel roll, E for a flat spin, F for a front flip or B for a backflip. Land a full turn to earn 30% nitro. Press R to recover. Press M to toggle sound.</p>
     <header>
       <h1><img src="/src/mark.svg?inline" alt="" />Apex<span>Rush</span></h1>
       <div class="minimap">
@@ -61,6 +61,8 @@
       <div id="stunt-hint" hidden>
         <span data-move="roll"><kbd>Q</kbd> Barrel roll</span>
         <span data-move="spin"><kbd>E</kbd> Flat spin</span>
+        <span data-move="front"><kbd>F</kbd> Front flip</span>
+        <span data-move="back"><kbd>B</kbd> Backflip</span>
       </div>
       <div id="trick" hidden>
         <span id="trick-name"></span>
@@ -81,6 +83,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V4h16v11H4M4 9.5h16M9.3 4v11M14.7 4v11"/><path fill="currentColor" d="M4 4h5v5H4zm11 0h5v5h-5zM9.5 10h5v5h-5z"/></svg>
         Start race <kbd>Enter</kbd>
       </button>
+      <a class="mode-link" href="./freestyle.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m17 7-3 7-7 3 3-7z"/></svg>
+        Freestyle
+      </a>
       <div id="countdown" role="status" aria-live="assertive" aria-atomic="true"></div>
     </div>
     <dialog id="results" aria-labelledby="result-title">
@@ -124,11 +130,11 @@
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg>
         </button>
         <div class="speed"><span id="speed">0</span><span class="unit">km/h</span><span id="drift" hidden>Drift</span></div>
-        <div class="nitro" title="Land stunts, collect blue bolts or drift to charge. Hold Space to boost.">
+        <div class="nitro" title="Land stunts, collect blue bolts or drift to charge. Hold Shift to boost.">
           <div class="nitro-label">
             <svg viewBox="0 0 16 20" aria-hidden="true"><path d="M9 0h6l-5 7h6L3 20l3-9H0z"/></svg>
             <span id="nitro-state">Nitro</span>
-            <kbd>Space</kbd>
+            <kbd>Shift</kbd>
             <span id="nitro-percent">0%</span>
           </div>
           <div id="nitro" role="meter" aria-label="Nitro charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -139,9 +145,11 @@
       <div class="controls" aria-label="Driving controls">
         <span><kbd>W</kbd><kbd>S</kbd>Drive</span>
         <span><kbd>A</kbd><kbd>D</kbd>Steer</span>
-        <span><kbd>Shift</kbd>Drift</span>
+        <span class="corner-key"><kbd>Space</kbd>Brake / turn</span>
+        <span class="corner-key"><kbd>X</kbd>Drift</span>
         <span><kbd>Q</kbd>Roll</span>
         <span><kbd>E</kbd>Spin</span>
+        <span><kbd>F</kbd><kbd>B</kbd>Flips</span>
         <span><kbd>R</kbd>Recover</span>
       </div>
       <div class="lighting" role="group" aria-label="Time of day">

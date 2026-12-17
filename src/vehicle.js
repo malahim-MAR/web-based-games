@@ -148,7 +148,7 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
   let contactSlip = 0;
   let slip = 0;
   let nitro = 0;
-  const stunts = createStunts(jump, addNitro);
+  const stunts = createStunts(jump, addNitro, chassis);
   let boosting = false;
   let needsRelease = false;
   const wheelbase = wheels[2].z - wheels[0].z;
@@ -194,10 +194,10 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
 
   function spendNitro(input, speed, grounded) {
     // Latch an empty tank until key-up, so drifting can't alternate charge
-    // and boost every other tick while Space is held.
+    // and boost every other tick while Shift is held.
     if (!input.boost) needsRelease = false;
     else if (nitro === 0) needsRelease = true;
-    const canBoost = input.boost && !needsRelease && grounded && !input.reverse &&
+    const canBoost = input.boost && !needsRelease && grounded && !input.reverse && !input.brake &&
       speed >= -0.03 && shiftDelay === 0;
     const burn = canBoost ? Math.min(nitro, step / tankDuration) : 0;
     nitro -= burn;
@@ -213,12 +213,19 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
     const turn = Number(input.left) - Number(input.right);
     const grounded = vehicle.numWheelsOnGround >= 3 && !jump.airTime;
     const burn = spendNitro(input, speed, grounded);
+    const turning = turn && grounded && speed > 0 && !input.reverse && !deflection;
+    const hardTurn = input.brake && turning;
 
     // Holding the opposite pedal brakes first, then engages the other gear.
-    braking = (input.forward && input.reverse) || pedal * speed < -0.03;
+    braking = Boolean(input.brake || (input.forward && input.reverse) || pedal * speed < -0.03);
     let throttle = 0;
     let deceleration = 0;
-    if (braking) {
+    if (input.brake) {
+      // Space never selects reverse. Keep some momentum when sliding under
+      // throttle, then apply full braking as soon as the driver straightens.
+      deceleration = hardTurn && speed > 9 ? (input.forward ? 8 : 16) : 30;
+      shiftDelay = 0;
+    } else if (braking) {
       deceleration = 24;
       shiftDelay = 0.15;
     } else if (burn > 0) {
@@ -238,8 +245,8 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
     // Apply a controlled tire slip angle to the contact patches. The steering
     // difference turns the chassis, while the common angle lets its tail
     // rotate outward. Increase available slip with speed and unwind on release.
-    steering += (turn - steering) * (1 - Math.exp(-(turn ? 10 : 16) * step));
-    const sliding = input.drift && turn && speed > 9 && !deflection && grounded;
+    steering += (turn - steering) * (1 - Math.exp(-(hardTurn ? 18 : turn ? 10 : 16) * step));
+    const sliding = turning && (input.brake || input.drift) && speed > 9;
     const goal = sliding ? steering * Math.min(0.285, (speed - 9) * 0.012) : 0;
     const change = (goal - slip) * (1 - Math.exp(-(sliding ? 6 : 8) * step));
     slip += change;
@@ -248,16 +255,29 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
     if (sliding && Math.abs(slip) > driftThreshold && !burn) {
       nitro = Math.min(1, nitro + step * (0.2 + 0.14 * amount));
     }
-    const angle = steering * steeringLimit(speed);
+    // Fade extra steering lock near boost speed to avoid saturating the
+    // outside tires. The faster steering response still applies immediately.
+    const extraLock = hardTurn ? 0.27 * Math.max(0, Math.min(1, (60 - speed) / 18)) : 0;
+    const angle = steering * steeringLimit(speed) * (1 + extraLock);
     const countersteer = change / step * wheelbase / Math.max(12, speed);
     const frontAngle = angle * (1 + 0.21 * amount) + countersteer - slip;
+    // Under heavy trail braking the turned tires need lateral grip. Apply
+    // excess drag through the centre of mass to keep the tail under control.
+    if (input.brake && grounded && (turn || slip) && deceleration > 6) {
+      const horizontal = Math.hypot(body.velocity.x, body.velocity.z);
+      const factor = Math.max(0, 1 - (deceleration - 6) * step / Math.max(horizontal, 0.01));
+      body.velocity.x *= factor;
+      body.velocity.z *= factor;
+      deceleration = 6;
+    }
     // Cannon expects engine force in newtons but brake as impulse per step.
     const force = mass * throttle / wheels.length;
     const brake = mass * Math.min(magnitude, deceleration * step) / wheels.length;
     for (let i = 0; i < wheels.length; i++) {
       const wheel = vehicle.wheelInfos[i];
       // Briefly ease side grip while the nose swings free of a rail.
-      wheel.frictionSlip = deflection || contactSlip > 0 ? 0.55 : normalGrip - amount * 3.5;
+      wheel.rollInfluence = 0.26 - 0.17 * Math.min(1, Math.abs(slip) / 0.03);
+      wheel.frictionSlip = deflection || contactSlip > 0 ? 0.55 : normalGrip - amount * 1.4;
       const pose = wheelPoses[i];
       pose.previousLength = wheel.suspensionLength;
       pose.previousSteer = wheel.isFrontWheel ? wheel.steering : 0;
@@ -342,6 +362,7 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
     for (let i = 0; i < wheels.length; i++) {
       const wheel = vehicle.wheelInfos[i];
       wheel.frictionSlip = normalGrip;
+      wheel.rollInfluence = 0.26;
       wheel.steering = wheel.rotation = wheel.deltaRotation = 0;
       wheel.engineForce = wheel.brake = 0;
       wheel.forwardImpulse = wheel.sideImpulse = 0;

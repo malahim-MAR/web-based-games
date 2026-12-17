@@ -1,7 +1,9 @@
 import './style.css';
 import { createScene } from './scene.js';
+import { getWebGLContext } from './environment.js';
+import { bindSceneControls } from './scene-controls.js';
 import {
-  bindGarage, bindRaceControls, bindSceneControls, bindSoundControls, bindTracks,
+  bindGarage, bindRaceControls, bindSoundControls, bindTracks,
   createMap, createStuntHud, createTiming, updateDrivingHud,
 } from './ui.js';
 import { createRaceAudio } from './audio.js';
@@ -12,7 +14,7 @@ import { createCircuits } from './track.js';
 import { cars } from './car-spec.js';
 
 const canvas = document.querySelector('#view');
-const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
+const context = getWebGLContext(canvas);
 
 // Some browsers disallow local storage for standalone HTML. Keep session
 // records in memory too, so switching cars always preserves a valid lap.

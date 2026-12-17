@@ -150,6 +150,10 @@ export function createJumpController(world, body, ramps, rideHeight) {
     },
     get onRamp() { return Boolean(current); },
     get approaching() { return approaching || Boolean(current); },
+    clearanceAt(seconds) {
+      return body.position.y - rideHeight + body.velocity.y * seconds +
+        0.5 * world.gravity.y * seconds * seconds;
+    },
     get timeLeft() {
       if (!flying) return 0;
       // Positive root of the vertical trajectory to wheel contact.

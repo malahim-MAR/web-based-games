@@ -56,12 +56,13 @@ function markRamps(ramps) {
   }
 }
 
-const tricks = { roll: 'Barrel roll', spin: 'Flat spin' };
+const tricks = { roll: 'Barrel roll', spin: 'Flat spin', front: 'Front flip', back: 'Backflip' };
+const shortTricks = { ...tricks, roll: 'Roll', spin: 'Spin' };
 
 function trickName([first, second]) {
   if (!second) return tricks[first];
   if (first === second) return tricks[first] + ' ×2';
-  return first === 'roll' ? 'Roll + spin' : 'Spin + roll';
+  return shortTricks[first] + ' + ' + shortTricks[second];
 }
 
 function nitroGain(amount) {
@@ -87,9 +88,12 @@ export function createStuntHud() {
       return;
     }
     const { airTime, landing, approaching } = drive.jump;
-    const { active, completed, queued, result, canStart, roll, spin } = drive.stunts;
+    const { active, completed, queued, result, canStart } = drive.stunts;
     hint.hidden = !(approaching || (canStart && !completed.length));
-    if (!hint.hidden) hint.dataset.queued = queued ?? '';
+    if (!hint.hidden) {
+      hint.dataset.queued = queued ?? '';
+      hint.classList.toggle('low', !drive.stunts.canFlip);
+    }
     if (result) {
       trickUntil = race.totalTime + 1.6;
       name.textContent = trickName(result.moves);
@@ -100,7 +104,7 @@ export function createStuntHud() {
     } else if (active || completed.length) {
       trickUntil = 0;
       name.textContent = active ? trickName([...completed, active]) : trickName(completed);
-      const degrees = active ? Math.floor(Math.abs(roll || spin) * 180 / Math.PI) : 360;
+      const degrees = active ? Math.floor(Math.abs(drive.stunts.angle) * 180 / Math.PI) : 360;
       angle.textContent = degrees + '°';
       angle.hidden = false;
       reward.hidden = true;
@@ -124,7 +128,9 @@ export function createStuntHud() {
 }
 
 export function updateDrivingHud(drive) {
-  drift.hidden = !drive.drifting;
+  drift.hidden = !drive.drifting && !drive.braking;
+  const action = drive.drifting ? 'Drift' : 'Brake';
+  if (drift.textContent !== action) drift.textContent = action;
   const kmh = Math.round(drive.speed * 3.6);
   const label = kmh < 0 ? `R ${-kmh}` : String(kmh);
   if (label !== speed.textContent) {
@@ -330,46 +336,4 @@ export function bindGarage(initial, select, pause, resume, restart) {
   }
   document.querySelector('#restart').addEventListener('click', restart);
   bindPicker(dialog, [document.querySelector('#garage')], pause, resume);
-}
-
-export function bindSceneControls(setLighting) {
-  const choices = document.querySelectorAll('[data-light]');
-  function markLighting(name) {
-    for (const button of choices) {
-      button.setAttribute('aria-pressed', String(button.dataset.light === name));
-    }
-  }
-  for (const choice of choices) {
-    choice.addEventListener('click', () => {
-      if (choice.getAttribute('aria-pressed') === 'true') return;
-      setLighting(choice.dataset.light);
-      markLighting(choice.dataset.light);
-    });
-  }
-
-  const fullscreen = document.querySelector('#fullscreen');
-  const root = document.documentElement;
-  function expand(on) {
-    root.classList.toggle('expanded', on);
-    fullscreen.title = on ? 'Restore view' : 'Expand view';
-    fullscreen.setAttribute('aria-label', fullscreen.title);
-  }
-
-  fullscreen.hidden = false;
-  fullscreen.addEventListener('click', async () => {
-    if (document.fullscreenElement) {
-      await document.exitFullscreen();
-    } else if (root.classList.contains('expanded')) {
-      expand(false);
-    } else {
-      // Keep a clean view even on browsers that reject native fullscreen.
-      expand(true);
-      if (document.fullscreenEnabled) await root.requestFullscreen().catch(() => {});
-    }
-  });
-  document.addEventListener('fullscreenchange', () => expand(Boolean(document.fullscreenElement)));
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !document.fullscreenElement) expand(false);
-  });
-  return markLighting;
 }

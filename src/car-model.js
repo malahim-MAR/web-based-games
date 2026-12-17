@@ -155,17 +155,21 @@ export async function loadCar(id) {
     sprung.quaternion.copy(drive.body.interpolatedQuaternion);
     // Rotate the whole rig, including the hubs, about the centre of the car.
     // Keep the chase camera and the four suspension rays on the flight path.
-    const { roll, spin } = drive.stunts;
+    const { roll, spin, flip } = drive.stunts;
+    shadow.rotation.y = heading.setFromQuaternion(sprung.quaternion).y + spin;
     if (roll) {
       sprung.translateY(0.26).rotateZ(roll).translateY(-0.26);
     } else if (spin) {
       sprung.rotateOnWorldAxis(up, spin);
+    } else if (flip) {
+      const centerZ = (chassis.rear - chassis.front) / 2;
+      sprung.translateY(0.26).translateZ(centerZ).rotateX(flip).translateZ(-centerZ).translateY(-0.26);
     }
-    shadow.rotation.y = heading.setFromQuaternion(sprung.quaternion).y;
     const lift = Math.max(0, y - drive.chassis.rideHeight);
     shadow.material.opacity = 0.94 / (1 + lift * 0.42);
     shadow.scale.setScalar(1 + 0.08 * lift);
     if (roll) shadow.scale.x *= 1 - 0.32 * Math.abs(Math.sin(roll));
+    if (flip) shadow.scale.y *= 1 - 0.64 * Math.abs(Math.sin(flip));
     for (let i = 0; i < hubs.length; i++) {
       const { hub, axle } = hubs[i];
       const pose = drive.wheelPoses[i];
