@@ -29,7 +29,7 @@ export function createSkids() {
   };
   mesh.clearMarks();
   mesh.updateMarks = drive => {
-    if (!drive.drifting) {
+    if (!drive.drifting || drive.jump.airTime || drive.jump.onRamp) {
       connected = false;
       return;
     }

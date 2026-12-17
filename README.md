@@ -1,10 +1,25 @@
 # Apex Rush
 
-Stage 9 is a three-lap arcade race against three AI drivers at Palm Bay.
-Choose from four cars and drift to earn nitro.
-The 1.67 km closed loop is 16 m wide, with a checkered stripe, striped
-curbs, direction signs and continuous guardrails. Four wheel raycasts
-support the chassis.
+Stage 12 adds barrel rolls, flat spins and nitro rewards for landing stunts.
+Choose from four cars and race three AI drivers over three laps.
+
+## Choose a track
+
+Use **Choose track** beside **Start race** to see a preview and lap distance.
+Selecting a route puts all four cars on its starting grid. Press Enter when
+you're ready for the countdown.
+
+| Circuit | Lap distance | What to expect |
+| --- | --- | --- |
+| Palm Bay | 1.67 km | A palm-lined city circuit with sweeping right turns at sunset |
+| Red Mesa | 2.25 km | A long straight under a sandstone arch, then a fast left through the canyon |
+| Frost Ridge | 1.55 km | Tight bends through a snowy pine forest beneath a gondola line |
+
+Click the track name above the speedometer to pause and reopen the picker.
+Escape resumes the current race. Choosing another course starts a fresh grid
+with the same car. Each circuit remembers its lighting for the current session.
+
+## Controls
 
 | Key | Action |
 | --- | --- |
@@ -13,12 +28,14 @@ support the chassis.
 | S / ↓ | Brake, then hold to reverse |
 | A / ← and D / → | Steer left and right |
 | Shift + steering | Drift at speed to charge nitro |
+| Q | Barrel roll |
+| E | Flat spin |
 | Space | Hold to boost, release to save charge |
 | R | Recover at the last validated checkpoint |
 | M | Toggle sound |
 
-Follow the map clockwise. Turn right at the first set of chevrons, or run
-wide to test the outside rail. Glancing hits let you slide along the edge.
+Follow the yellow marker and the roadside chevrons. All three circuits have
+16 m of road between the rails. Glancing hits let you slide along the edge.
 Sharper hits cost more speed. The camera follows the car's heading, keeping
 the horizon level as the suspension moves. It stays behind the car in
 reverse and rises if a rail crowds the view. Select day, sunset, or night
@@ -45,19 +62,21 @@ Going backward through a gate gives no credit. Recovery preserves the
 current time and progress. Use the circular arrow to restart the race.
 
 After lap three, the results show your finishing position, total time, the
-fastest lap of this race and all three lap times. Select **Race again** for a fresh countdown,
-**Choose car** to open the garage, or press Escape to return to the grid.
+fastest lap of this race and all three lap times. Choose **Race again** for
+a fresh countdown, **Choose car** for the garage or **Choose track** to
+switch circuits. Escape returns to the grid.
 
 Use the car button at the top right to switch between the Lamborghini Diablo
 GT, Pontiac GTO, Hammerhead Trans-Am and Franknstein. The picker pauses the
 race, as does hiding the tab. Choosing a different car returns you to the
-grid and assigns the other models to the opponents. Each car has a separate
-best lap stored in the browser, or in memory if local storage is unavailable.
+grid and assigns the other models to the opponents. Each car and track
+combination has its own best lap in the browser, or in memory if local
+storage is unavailable.
 
 ## Sound
 
 The browser synthesizes the countdown tones, engine, wind, tire squeal,
-nitro, rail impacts, lap cues and finish melody using Web Audio. Each car
+nitro, rail impacts, stunt sounds, lap cues and finish melody using Web Audio. Each car
 has its own engine pitch range. Press M or click the speaker to mute or
 unmute. The browser remembers your choice when local storage is available.
 
@@ -73,6 +92,40 @@ burst and eases back when it ends. Boost stops when you brake or release
 Space. If the tank empties, release Space before boosting again. Recovery
 keeps your remaining charge. Restarting or switching cars empties the tank.
 
+## Jumps and pickups
+
+Hold W or ↑ from the grid to hit the first ramp on any track. Approach
+the red ramps from the low end in the direction of the white arrows. The
+orange arrows on the map mark their locations. Stay beside a ramp to skip
+it, or use A/D or ←/→ in the air to make a small landing correction. The
+camera follows the jump and the HUD shows your time in the air.
+
+| Circuit | Ramps | Ground pickups | Air pickups |
+| --- | ---: | ---: | ---: |
+| Palm Bay | 4 | 11 | 4 |
+| Red Mesa | 5 | 15 | 5 |
+| Frost Ridge | 4 | 12 | 4 |
+
+Each blue lightning bolt adds up to 35% of a full tank. Aim through both
+the approach and airborne pickups for 70%. Boost uses charge while the
+wheels have grip and resumes on landing if Space is still held. Pickups
+refresh on each new lap. AI drivers use their own set. Recovering with R
+preserves your current charge and the pickups you've already collected.
+
+## Air stunts
+
+Tap **Q** for a barrel roll or **E** for a flat spin when the prompt appears
+near a ramp. The highlighted key shows which trick will start at takeoff.
+You can also hold the key on approach or press it in the air. Steering at the
+start of a trick sets its direction. The camera stays aimed down the road.
+
+Each full 360° turn earns **30% nitro on landing**, up to a full tank.
+Collect both bolts and land a trick on the opening jump to fill an empty
+tank. For a double, try Red Mesa. Hold W and Q from the grid, then tap E
+during the roll. A second turn needs enough airtime to land upright.
+The HUD shows the charge that actually fit in the tank. Recovery cancels
+any stunts you haven't landed yet. Opponents use the same rules.
+
 ## Run locally
 
 Use a WebGL 2 browser. For development, install the dependencies and start Vite
@@ -85,7 +138,7 @@ npm install && npm run dev
 Open the local URL printed by Vite. For a portable copy, run `npm run build`
 and open `dist/index.html` in a browser. The build embeds the scripts, fonts,
 styles and all four car GLBs. Run `npm test` for the handling, rail,
-camera, drift, nitro, countdown, checkpoint, race timing and AI checks.
+camera, drift, nitro, jump, stunt, pickup, countdown, checkpoint, race timing and AI checks.
 
 ## Scene
 
@@ -103,14 +156,19 @@ camera, drift, nitro, countdown, checkpoint, race timing and AI checks.
 - `src/race.js` manages the countdown, ordered gate crossings and lap splits.
 - `src/audio.js` synthesizes the driving sounds and race cues.
 - `src/skids.js` draws the rear tire marks during drifts.
-- `src/track.js` samples a closed Catmull–Rom spline roughly every two metres.
-  Edit the XZ control points in `palmBay` to change the layout.
+- `src/track.js` samples each closed Catmull–Rom spline roughly every two metres.
+  The `palmBay`, `redMesa` and `frostRidge` arrays define the XZ control points.
+- `src/track-preview.js` draws the picker illustrations and route outlines.
+- `src/jumps.js` places ramps and pickups and handles takeoff, flight and landing.
+- `src/stunts.js` times airborne turns and awards nitro when the car lands.
+- `src/stunt-models.js` builds the decks and glowing nitro tokens in Three.js.
 - `src/road.js` sweeps the road and guardrail profiles through those samples.
   The vehicle checks its footprint against the same edges at every physics tick.
 - `src/scene.js` sets up the renderer and lighting presets.
 - `src/camera.js` smooths the chase position and look-at point independently
   using time-based lerps. It handles rail clearance and responsive framing.
-- `src/ground.js`, `src/skybox.js`, and `src/backdrop.js` build the environment.
+- `src/ground.js`, `src/skybox.js`, `src/backdrop.js` and `src/landscape.js`
+  build the road textures, sky, city, desert and alpine scenery.
 - `src/ui.js` manages the HTML overlay.
 
 One world unit equals one metre. The road lies at Y = 0. The starting

@@ -1,14 +1,14 @@
 import './style.css';
 import { createScene } from './scene.js';
 import {
-  bindGarage, bindRaceControls, bindSceneControls, bindSoundControls,
-  createMap, createTiming, updateDrivingHud,
+  bindGarage, bindRaceControls, bindSceneControls, bindSoundControls, bindTracks,
+  createMap, createStuntHud, createTiming, updateDrivingHud,
 } from './ui.js';
 import { createRaceAudio } from './audio.js';
 import { createField } from './field.js';
 import { bindDrivingKeys } from './input.js';
 import { loadCar } from './car-model.js';
-import { createTrack } from './track.js';
+import { createCircuits } from './track.js';
 import { cars } from './car-spec.js';
 
 const canvas = document.querySelector('#view');
@@ -17,15 +17,14 @@ const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
 // Some browsers disallow local storage for standalone HTML. Keep session
 // records in memory too, so switching cars always preserves a valid lap.
 const records = new Map();
-const recordKey = id => 'apex-rush:palm-bay:best:' + id;
-function bestTime(id) {
-  if (!records.has(id)) {
+function bestTime(key) {
+  if (!records.has(key)) {
     try {
-      const time = Number(localStorage.getItem(recordKey(id)));
-      if (Number.isFinite(time) && time > 0) records.set(id, time);
+      const time = Number(localStorage.getItem(key));
+      if (Number.isFinite(time) && time > 0) records.set(key, time);
     } catch { /* Storage unavailable. */ }
   }
-  return records.get(id) ?? null;
+  return records.get(key) ?? null;
 }
 
 async function start() {
@@ -33,19 +32,23 @@ async function start() {
   const models = Object.fromEntries(await Promise.all(
     Object.keys(cars).map(async key => [key, await loadCar(key)]),
   ));
-  const track = createTrack();
-  let field = createField(track, id, bestTime(id));
+  const tracks = createCircuits();
+  let track = tracks[0];
+  const recordKey = () => 'apex-rush:' + track.id + ':best:' + id;
+  let field = createField(track, id, bestTime(recordKey()));
   const scene = await createScene(canvas, context, field, models, track);
-  const updateMap = createMap(track);
-  const updateTiming = createTiming(track);
+  let updateMap = createMap(track);
+  const updateStunts = createStuntHud();
+  let updateTiming = createTiming(track);
   const sound = createRaceAudio();
   let paused = false;
   let previousTime;
   let frameId;
   let timeoutId;
-  function updateHud() {
+  function updateHud(recovering = false) {
     updateMap(field);
     updateDrivingHud(field.player.drive);
+    updateStunts(field.player, recovering);
     updateTiming(field.player.race, field.position);
   }
   updateHud();
@@ -53,7 +56,7 @@ async function start() {
   const input = bindDrivingKeys(() => {
     if (field.player.race.running) {
       field.recover();
-      updateHud();
+      updateHud(true);
       scene.resetCamera();
     }
   }, () => {
@@ -81,9 +84,9 @@ async function start() {
     stop();
     sound.stop();
     input.setPaused(paused);
-    field = createField(track, id, bestTime(id));
+    field = createField(track, id, bestTime(recordKey()));
     updateHud();
-    scene.resetCamera(field);
+    scene.resetCamera(field, track);
     overlay.grid();
   }
 
@@ -92,21 +95,33 @@ async function start() {
     begin();
   }
 
-  bindGarage(id, next => {
-    id = next;
-    resetGrid();
-  }, () => {
+  function pause() {
     paused = true;
     input.setPaused(true);
     sound.pause(true);
     stop();
-  }, () => {
+  }
+  function resume() {
     paused = false;
     input.setPaused(false);
     sound.pause(document.hidden);
     wake();
-  }, restart);
-  bindSceneControls(scene.setLighting);
+  }
+  bindGarage(id, next => {
+    id = next;
+    resetGrid();
+  }, pause, resume, restart);
+  const markLighting = bindSceneControls(name => {
+    track.light = name;
+    scene.setLighting(name);
+  });
+  bindTracks(tracks, next => {
+    track = next;
+    updateMap = createMap(track);
+    updateTiming = createTiming(track);
+    markLighting(track.light);
+    resetGrid();
+  }, pause, resume);
   window.addEventListener('resize', scene.resize);
   scene.resize();
   document.querySelector('#loading').hidden = true;
@@ -143,11 +158,11 @@ async function start() {
     const seconds = field.advance(delta, input);
     if (race.signal !== signal) showSignal();
     if (seconds > 0) {
-      sound.update(drive, input);
+      sound.update(drive, input, field.player.pickup);
       if (race.lap !== lap) sound.lap();
       if (race.bestLap !== previousBest) {
-        records.set(id, race.bestLap);
-        try { localStorage.setItem(recordKey(id), String(race.bestLap)); } catch { /* Session only. */ }
+        records.set(recordKey(), race.bestLap);
+        try { localStorage.setItem(recordKey(), String(race.bestLap)); } catch { /* Session only. */ }
       }
       updateHud();
       scene.render(seconds);

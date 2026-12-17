@@ -14,6 +14,7 @@ function createMixer(ctx) {
   const cues = new Set();
   let engine = engines.diablo;
   let lastHit = -1;
+  let airborne = false;
 
   function voice(source, filter) {
     const gain = ctx.createGain();
@@ -87,6 +88,7 @@ function createMixer(ctx) {
     start(id) {
       silence();
       lastHit = -1;
+      airborne = false;
       engine = engines[id];
       exhaust.set(engine[0], 0.085);
       rumble.set(engine[0] * 0.5, 0.055);
@@ -107,7 +109,23 @@ function createMixer(ctx) {
       tone(523, 1.3, 0.16, 0.52);
       tone(784, 1.1, 0.15, 0.52);
     },
-    update(drive, input) {
+    update(drive, input, pickup) {
+      if (pickup > 0) {
+        tone(880, 0.14, 0.19);
+        tone(1320, 0.25, 0.16, 0.065);
+      }
+      if (drive.jump.airTime && !airborne) tone(200, 0.27, 0.085, 0, 660);
+      airborne = drive.jump.airTime > 0;
+      if (drive.jump.landing > 0.3) {
+        tone(131, 0.22, 0.29, 0, 46);
+        tone(65, 0.3, 0.19, 0.04, 35);
+      }
+      if (drive.stunts.result) {
+        tone(659, 0.22, 0.14, 0.04);
+        tone(988, 0.28, 0.16, 0.11);
+        tone(1318, 0.35, 0.16, 0.18);
+        if (drive.stunts.result.moves.length > 1) tone(1976, 0.4, 0.15, 0.25);
+      }
       const speed = Math.abs(drive.speed);
       const throttle = (input.forward || input.reverse || drive.boosting) && !drive.braking;
       // Pitch falls at each upshift while the physics retains continuous drive.
@@ -116,7 +134,8 @@ function createMixer(ctx) {
       const pitch = idle + (engine[1] - idle) * rev * (throttle ? 1 : 0.85);
       exhaust.set(pitch, throttle ? 0.2 : 0.065 + 0.04 * rev);
       rumble.set(pitch * 0.502, throttle ? 0.17 : 0.06);
-      air.set(420 + speed * 9, speed * 0.002);
+      const sweep = Math.abs(Math.sin((drive.stunts.roll || drive.stunts.spin) * 0.5));
+      air.set(420 + speed * 9 + 1800 * sweep, speed * (airborne ? 0.006 + sweep * 0.003 : 0.002));
       const slide = drive.drifting ? Math.min(1, Math.abs(drive.slipAngle) * 4) : 0;
       tires.set(1520 + speed * 8, slide * 0.53);
       squeal.set(670 + speed * 6 + Math.sin(ctx.currentTime * 35) * 22, slide * 0.039);
@@ -174,7 +193,7 @@ export function createRaceAudio() {
     },
     stop() { currentCar = null; mixer?.silence(); },
     signal(value) { mixer?.signal(value); },
-    update(drive, input) { mixer?.update(drive, input); },
+    update(drive, input, pickup) { mixer?.update(drive, input, pickup); },
     lap() { mixer?.lap(); },
     finish() { currentCar = null; mixer?.finish(); },
   };

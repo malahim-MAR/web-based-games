@@ -31,6 +31,7 @@ function move(drive, nx, nz, shift, impulse, closing) {
 export function resolveContact(a, b) {
   const pa = a.body.position;
   const pb = b.body.position;
+  if (Math.abs(pa.y - pb.y) > 1.55) return false;
   if ((pa.x - pb.x) ** 2 + (pa.z - pb.z) ** 2 > 49) return false;
   const first = footprint(a);
   const second = footprint(b);

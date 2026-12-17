@@ -1,5 +1,7 @@
 import { Body, Box, Plane, Quaternion, RaycastVehicle, Vec3, World } from 'cannon-es';
 import { cars } from './car-spec.js';
+import { createJumpController } from './jumps.js';
+import { createStunts } from './stunts.js';
 
 const step = 1 / 120;
 const topSpeed = 50; // m/s
@@ -133,6 +135,7 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
     });
   }
   vehicle.addToWorld(world);
+  const jump = createJumpController(world, body, track?.ramps ?? [], rideHeight);
 
   const local = new Vec3();
   const wheelPoses = wheels.map(() => ({}));
@@ -145,6 +148,7 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
   let contactSlip = 0;
   let slip = 0;
   let nitro = 0;
+  const stunts = createStunts(jump, addNitro);
   let boosting = false;
   let needsRelease = false;
   const wheelbase = wheels[2].z - wheels[0].z;
@@ -182,6 +186,12 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
     }
   }
 
+  function addNitro(amount) {
+    const added = Math.min(1 - nitro, amount);
+    nitro += added;
+    return added;
+  }
+
   function spendNitro(input, speed, grounded) {
     // Latch an empty tank until key-up, so drifting can't alternate charge
     // and boost every other tick while Space is held.
@@ -201,7 +211,7 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
     const magnitude = Math.abs(speed);
     const pedal = Number(input.forward) - Number(input.reverse);
     const turn = Number(input.left) - Number(input.right);
-    const grounded = vehicle.numWheelsOnGround >= 3;
+    const grounded = vehicle.numWheelsOnGround >= 3 && !jump.airTime;
     const burn = spendNitro(input, speed, grounded);
 
     // Holding the opposite pedal brakes first, then engages the other gear.
@@ -256,7 +266,10 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
       vehicle.applyEngineForce(force, i);
       vehicle.setBrake(brake, i);
     }
+    jump.beforeStep();
     world.step(step);
+    jump.afterStep(step, turn);
+    stunts.tick(step, input, turn);
     contactSlip = Math.max(0, contactSlip - step);
     if (track) resolveGuardrails();
     // Cannon locks visual rotation under any brake impulse, even coasting.
@@ -274,12 +287,19 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
     onStep?.(body.previousPosition, body.position, dt);
   });
 
-  function advance(seconds, input, onStep) {
+  function beginFrame() {
     impactSpeed = 0;
+    jump.beginFrame();
+    stunts.beginFrame();
+  }
+
+  function advance(seconds, input, onStep) {
+    beginFrame();
     interpolate(solo.advance(seconds, input, onStep));
   }
 
   function interpolate(blend) {
+    stunts.interpolate(blend, step);
     body.previousPosition.lerp(body.position, blend, body.interpolatedPosition);
     body.previousQuaternion.slerp(body.quaternion, blend, body.interpolatedQuaternion);
     for (let i = 0; i < wheels.length; i++) {
@@ -293,6 +313,8 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
 
   function reset(gate, keepNitro = false) {
     solo.reset();
+    jump.reset();
+    stunts.reset();
     steering = shiftDelay = deflection = slip = impactSpeed = contactSlip = 0;
     if (!keepNitro) nitro = 0;
     boosting = needsRelease = false;
@@ -338,7 +360,7 @@ export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
   return {
     body, vehicle, wheelPoses, advance, reset, chassis, wheels,
     tick: drive, interpolate, wheelbase,
-    beginFrame() { impactSpeed = 0; },
+    jump, stunts, beginFrame, addNitro,
     afterContact(speed) {
       impactSpeed = Math.max(impactSpeed, speed);
       // Let tires slide briefly instead of tripping the suspension as two

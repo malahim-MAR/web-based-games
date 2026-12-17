@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
+import { addJumps } from './jumps.js';
 
 // Metres in the XZ plane. Leave a straight on either side of the grid.
 const palmBay = [
@@ -29,9 +30,9 @@ const frostRidge = [
 export function createCircuits() {
   return [
     { id: 'palm-bay', name: 'Palm Bay', light: 'sunset', ...createTrack(palmBay) },
-    { id: 'red-mesa', name: 'Red Mesa', light: 'day', ...createTrack(redMesa) },
+    { id: 'red-mesa', name: 'Red Mesa', light: 'day', paceBonus: 2.5, ...createTrack(redMesa) },
     { id: 'frost-ridge', name: 'Frost Ridge', light: 'day', ...createTrack(frostRidge) },
-  ];
+  ].map(addJumps);
 }
 
 export function createTrack(layout = palmBay, width = 16) {

@@ -3,6 +3,7 @@ import { resolveContact } from './contacts.js';
 import { createPilot } from './opponents.js';
 import { createRace } from './race.js';
 import { createStepper, createTestDrive } from './vehicle.js';
+import { pickupCharge } from './jumps.js';
 
 // Lateral offset and distance behind the stripe, in metres.
 const grid = [[0, 17], [-4.25, 10], [0, 3.7], [4.25, 8]];
@@ -48,7 +49,7 @@ export function createField(track, carId, best = null) {
     const racer = {
       id, drive, start, race: createRace(track, index === 0 ? best : null),
       pilot: index === 0 ? null : createPilot(track, index - 1),
-      stalled: 0, retired: false,
+      stalled: 0, retired: false, collected: new Set(), pickup: 0,
     };
     racer.progress = progressOf(racer, track);
     return racer;
@@ -67,8 +68,26 @@ export function createField(track, carId, best = null) {
         return Math.hypot(x - point.x, z - point.z) > 6;
       }));
     racer.drive.reset(safe ?? gate, true);
+    racer.pickup = 0;
     racer.progress = progressOf(racer, track);
     racer.stalled = 0;
+  }
+
+  // Pickups are per driver and refresh on a validated lap. An opponent in
+  // front cannot take the player's pickup, and recovery cannot farm one.
+  function collect(racer) {
+    const { drive, collected } = racer;
+    if (!track.pickups || drive.nitro >= 1) return;
+    const p = drive.body.position;
+    for (const item of track.pickups) {
+      if (collected.has(item) || Math.abs(p.y + 0.5 - item.y) > 1.65) continue;
+      const dx = p.x - item.x;
+      const dz = p.z - item.z;
+      if (Math.abs(dx * item.rx + dz * item.rz) > 1.9 ||
+          Math.abs(dx * item.rz - dz * item.rx) > 2.7) continue;
+      collected.add(item);
+      racer.pickup += drive.addNitro(pickupCharge);
+    }
   }
 
   function tick(dt, input) {
@@ -85,7 +104,10 @@ export function createField(track, carId, best = null) {
       if (racer.retired) continue;
       const { drive, race } = racer;
       const { previousPosition, position } = drive.body;
+      const lap = race.lap;
       race.step(previousPosition, position, dt);
+      if (lap !== race.lap) racer.collected.clear();
+      if (!race.finished) collect(racer);
       const progress = progressOf(racer, track);
       if (racer.pilot && !race.finished) {
         racer.stalled = progress < racer.progress + dt ? racer.stalled + dt : 0;
@@ -108,7 +130,10 @@ export function createField(track, carId, best = null) {
       const dt = player.race.drivingTime(seconds);
       for (const rival of opponents) rival.race.drivingTime(seconds);
       if (dt <= 0) return 0;
-      for (const racer of racers) racer.drive.beginFrame();
+      for (const racer of racers) {
+        racer.drive.beginFrame();
+        racer.pickup = 0;
+      }
       const blend = clock.advance(dt, input);
       for (const racer of racers) racer.drive.interpolate(blend);
       return Math.min(dt, 0.1);

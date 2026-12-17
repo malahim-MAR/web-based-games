@@ -16,6 +16,7 @@ export function createChaseCamera(track) {
   const focus = new Vector3();
   let distance = 7.65;
   let height = 2.6;
+  let lift = 0;
   let kick = 0;
 
   function setKick(degrees) {
@@ -30,12 +31,15 @@ export function createChaseCamera(track) {
     forward.set(0, 0, -1).applyQuaternion(body.interpolatedQuaternion);
     // During a drift, bias the view toward the path of travel.
     forward.setY(0).normalize().applyAxisAngle(up, -0.82 * slip);
-    velocity.copy(body.velocity).setY(0);
     const origin = body.interpolatedPosition;
-    desiredPosition.copy(origin).addScaledVector(forward, -distance);
-    desiredPosition.y = height + Math.min(0.25, velocity.length() * 0.005);
+    lift = Math.max(0, origin.y - 0.36);
+    velocity.copy(body.velocity).setY(lift > 0.08 ? body.velocity.y * 0.65 : 0);
+    // Rise with the car and pull back to show the landing. Keep the horizon
+    // level while the car pitches up over the lip, then noses down.
+    desiredPosition.copy(origin).addScaledVector(forward, -distance - 0.32 * lift);
+    desiredPosition.y = height + Math.min(0.25, velocity.length() * 0.005) + lift * 1.14;
     desiredTarget.copy(origin).addScaledVector(forward, 1.6);
-    desiredTarget.y = 1.58;
+    desiredTarget.y = 1.58 + lift * 0.91;
   }
 
   function aim(origin) {
@@ -54,7 +58,7 @@ export function createChaseCamera(track) {
     const gap = Math.hypot(camera.position.x - origin.x, camera.position.z - origin.z);
     camera.position.y += Math.max(0, distance - 0.65 - gap);
     const clearance = MathUtils.smoothstep(gap, distance - 2.65, distance);
-    focus.copy(origin).setY(0.55).lerp(target, clearance);
+    focus.copy(origin).setY(0.55 + lift).lerp(target, clearance);
     camera.lookAt(focus);
   }
 

@@ -142,6 +142,7 @@ svg {
 }
 
 #course use { stroke: white; stroke-width: 14; }
+#ramp-markers { stroke: #ff6029; stroke-width: 14; }
 #rivals { fill: #61e7ff; stroke: #10162c; stroke-width: 7; }
 #driver { fill: var(--accent); stroke: white; stroke-width: 9; }
 #next-gate { fill: #ffe071; stroke: #22172e; stroke-width: 8; }
@@ -256,6 +257,8 @@ footer {
 }
 
 .eyebrow svg { color: var(--accent); width: 17px; height: 17px; stroke-width: 2.5; }
+.eyebrow svg:last-child { color: white; width: 13px; }
+.eyebrow:hover { color: #ffb990; }
 .speed {
   display: flex;
   align-items: baseline;
@@ -278,6 +281,12 @@ footer {
   transition: opacity .18s;
 }
 .controls.moving { opacity: 0; }
+@media (max-width: 1260px) {
+  .controls { gap: 12px; }
+}
+@media (max-width: 1190px) {
+  .controls { display: grid; grid-template-columns: repeat(3, max-content); gap: 8px 24px; }
+}
 .controls span { display: flex; align-items: center; }
 kbd {
   display: grid;
@@ -408,7 +417,30 @@ dialog::backdrop { background: #09072066; backdrop-filter: blur(5px); }
 .picker-title { display: flex; align-items: center; justify-content: space-between; }
 h2 { margin: 0; font: 400 24px 'Russo One', sans-serif; transform: skew(-9deg); }
 dialog p { font-size: 14px; text-transform: none; line-height: 1.4; color: #cac9da; }
-#close-picker { padding: 6px; }
+.picker-title button { padding: 6px; }
+#track-picker { width: min(490px, 84vw); }
+#tracks { display: grid; gap: 12px; }
+#tracks button {
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+  border-radius: 12px;
+  border: 2px solid #ffffff30;
+  padding: 0 5%;
+  height: clamp(78px, min(19vw, 18vh), 108px);
+}
+#tracks canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#tracks strong, #tracks small { display: block; position: relative; text-shadow: 0 2px 4px #171026; }
+#tracks strong { font: italic 800 clamp(21px, 5vw, 30px)/1 'Barlow Condensed', sans-serif; }
+#tracks small { margin-top: 6px; font-size: 12px; letter-spacing: .12em; color: #eeeefb; }
+#tracks button:hover { border-color: white; }
+#tracks button[aria-pressed=true] { border-color: var(--accent); }
+#tracks button[aria-pressed=true] small::after {
+  content: '✓';
+  margin-left: 9px;
+  color: #ff9467;
+  font-size: 14px;
+}
 #cars { display: grid; gap: 10px; }
 #cars button {
   text-align: left;
@@ -425,6 +457,9 @@ dialog p { font-size: 14px; text-transform: none; line-height: 1.4; color: #cac9
 
 /* Keep the lights clear of the starting grid and HUD. */
 #start-lights {
+  display: flex;
+  align-items: stretch;
+  gap: 9px;
   position: fixed;
   z-index: 1;
   left: 50%;
@@ -433,6 +468,24 @@ dialog p { font-size: 14px; text-transform: none; line-height: 1.4; color: #cac9
   pointer-events: none;
   white-space: nowrap;
 }
+#track-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 166px;
+  padding: 6px 16px;
+  border: 1px solid #ffffff6e;
+  border-radius: 10px;
+  background: #11132be6;
+  box-shadow: 0 6px 24px #1e102566;
+  text-align: left;
+  transform: skew(-10deg);
+}
+#track-select:hover { background: #272740; border-color: white; }
+#track-select small { display: block; color: #ffa27e; font-size: 10px; letter-spacing: .13em; }
+#track-select strong { font: 400 18px/1.15 'Russo One', sans-serif; }
+#track-select svg { width: 18px; }
 @media (max-width: 1120px) and (max-height: 550px) {
   #start-lights { top: min(49vh, 174px); }
 }
@@ -468,6 +521,73 @@ dialog p { font-size: 14px; text-transform: none; line-height: 1.4; color: #cac9
 }
 #countdown:empty { display: none; }
 #countdown.go { text-shadow: 0 .035em #05cfa4, 0 .07em #13273a, 0 6px 32px #150d2aa3; }
+#stunt-hud {
+  position: fixed;
+  z-index: 1;
+  left: 50%;
+  top: max(17vh, 106px);
+  transform: translateX(-50%) skew(-9deg);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  pointer-events: none;
+  white-space: nowrap;
+  font: 400 clamp(15px, 1.5vw, 23px)/1 'Russo One', sans-serif;
+  letter-spacing: .03em;
+}
+#stunt-hud > div, .flight-stats > div {
+  padding: 7px 16px;
+  border-radius: 7px;
+  background: linear-gradient(100deg, #0f1437eb, #181a36b3);
+  text-shadow: 0 2px 4px #0a0a17;
+}
+.flight-stats, #trick, #stunt-hint, #stunt-hint span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.flight-stats { font-size: .82em; }
+#stunt-hint {
+  font: 800 italic 18px/1 'Barlow Condensed', sans-serif;
+  gap: 18px;
+  border-left: 4px solid #ffb34a;
+}
+#stunt-hint kbd { margin: 0; font-style: normal; height: 21px; min-width: 22px; }
+#stunt-hint[data-queued="roll"] [data-move="roll"] kbd,
+#stunt-hint[data-queued="spin"] [data-move="spin"] kbd {
+  background: #ffbf50;
+  color: #191429;
+  text-shadow: none;
+}
+#trick {
+  gap: 14px;
+  border-left: 4px solid #ffbd47;
+}
+#trick-angle { min-width: 3.1em; text-align: right; color: #ffcf6b; }
+#trick.landed { border-left-color: #58eeff; }
+#trick-reward { color: #62faff; }
+@media (prefers-reduced-motion: no-preference) {
+  #trick.landed { animation: touchdown .36s ease-out; }
+  @keyframes touchdown {
+    from { transform: scale(.94); }
+    34% { transform: scale(1.08); box-shadow: 0 0 18px #20deff85; }
+    to { transform: scale(1); }
+  }
+}
+#airtime { border-left: 4px solid #ff6127; }
+#airtime span { color: #ffb168; margin-left: 5px; }
+#pickup-notice { border-left: 4px solid #20deff; color: #62faff; }
+@media (max-width: 1120px) {
+  #stunt-hud { top: max(23vh, 150px); }
+}
+@media (max-width: 390px) {
+  #stunt-hud { font-size: 13px; }
+  #stunt-hint { font-size: 15px; gap: 10px; }
+}
+@media (max-height: 480px) {
+  #stunt-hud { left: 12px; top: auto; bottom: 124px; transform: skew(-9deg); justify-items: start; }
+  #stunt-hud > div, .flight-stats > div { font-size: 12px; padding: 5px 9px; }
+}
 #countdown::before, #countdown::after {
   content: '';
   display: inline-block;
@@ -532,9 +652,25 @@ dialog p { font-size: 14px; text-transform: none; line-height: 1.4; color: #cac9
 #splits .fastest::before { content: '★'; }
 .result-actions { display: flex; align-items: center; gap: 16px; }
 #again { flex: 1; font-size: clamp(14px, 3.4vw, 18px); padding: 12px; }
-#choose-next { padding: 12px 4px; font-size: 13px; letter-spacing: .06em; }
-#choose-next:hover { color: #ff9163; }
+.result-actions button:not(#again) { padding: 12px 4px; font-size: 13px; letter-spacing: .06em; }
+.result-actions button:not(#again):hover { color: #ff9163; }
 body:has(#results[open]) :is(header, footer) { visibility: hidden; }
+@media (max-width: 560px) {
+  #track-select { min-width: 0; padding: 6px 10px; gap: 6px; }
+  #track-select strong { font-size: 15px; }
+  #track-select small { font-size: 9px; }
+  #start-race { padding: 12px 14px; gap: 6px; }
+  #start-race kbd { display: none; }
+  .result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  #again { grid-column: 1 / -1; }
+  #result-place { font-size: 16px; }
+  .result-track { font-size: 10px; letter-spacing: .07em; }
+  #result-car { margin-left: 5px; }
+}
+@media (max-width: 360px) {
+  #start-race { font-size: 14px; padding-inline: 10px; }
+  #start-race svg { width: 17px; }
+}
 @media (max-height: 480px) {
   #results { padding: 12px 22px; }
   #result-title { font-size: 25px; margin: 6px 0 10px; }

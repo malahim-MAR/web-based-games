@@ -11,9 +11,9 @@ const profiles = [
 
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 
-export function targetSpeed(slot, elapsed, gap, curvature) {
+export function targetSpeed(slot, elapsed, gap, curvature, paceBonus = 0) {
   const profile = profiles[slot];
-  const pace = profile.pace + 2 * Math.sin(elapsed * profile.rhythm + slot * 2);
+  const pace = profile.pace + paceBonus + 2 * Math.sin(elapsed * profile.rhythm + slot * 2);
   const adjustment = clamp(gap * 0.12, -13, 11);
   // A trailing driver also takes a little more speed into bends, still
   // subject to exactly the same steering and available grip.
@@ -37,7 +37,7 @@ export function createPilot(track, slot) {
     const goal = ahead(look);
     const far = ahead(look + 28);
     const bend = (road.rx * far.rz - road.rz * far.rx) / (look + 28);
-    let pace = targetSpeed(slot, race.totalTime, racers[0].progress - progress, Math.abs(bend));
+    let pace = targetSpeed(slot, race.totalTime, racers[0].progress - progress, Math.abs(bend), track.paceBonus);
 
     // Leave room for a car alongside or ahead. Use physical distance around
     // the loop here, since a lapped car is still an obstacle.
@@ -71,6 +71,10 @@ export function createPilot(track, slot) {
     input.right = clamp(steer, 0, 1);
     input.forward = speed < pace;
     input.reverse = speed > pace + 4;
+    // Use the same ramp buffer, time limit and landing reward as the player.
+    input.stunt = drive.jump.onRamp ? ((race.lap + slot) % 2 ? 'spin' : 'roll') : undefined;
+    input.boost = drive.nitro > 0 && racers[0].progress - progress > 15 &&
+      speed > 18 && speed < pace - 2 && Math.abs(bend) < 0.006;
   }
 
   return { input, decide };

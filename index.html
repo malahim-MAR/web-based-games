@@ -8,13 +8,15 @@
     <title>Apex Rush · Palm Bay</title>
   </head>
   <body>
-    <canvas id="view" aria-label="Palm Bay circuit. Press Enter to start. Drive with WASD or arrow keys. Hold Shift while steering to charge nitro. Hold Space to boost. Press R to recover. Press M to toggle sound."></canvas>
+    <canvas id="view" aria-label="Palm Bay circuit" aria-describedby="instructions"></canvas>
+    <p id="instructions" hidden>Choose a track or press Enter to start. Drive with WASD or arrow keys. Drive over arrow ramps to jump. On a ramp or in the air, press Q for a barrel roll or E for a flat spin. Land a full turn to earn 30% nitro. Collect blue bolts or hold Shift while steering to charge nitro. Hold Space to boost. Press R to recover. Press M to toggle sound.</p>
     <header>
       <h1><img src="/src/mark.svg?inline" alt="" />Apex<span>Rush</span></h1>
       <div class="minimap">
         <svg id="course" aria-label="Palm Bay circuit map" role="img" hidden>
           <path id="route"/>
           <use href="#route"/>
+          <g id="ramp-markers"/>
           <g id="rivals">
             <circle r="18"/><circle r="18"/><circle r="18"/>
           </g>
@@ -55,6 +57,21 @@
       </button>
       </div>
     </header>
+    <div id="stunt-hud">
+      <div id="stunt-hint" hidden>
+        <span data-move="roll"><kbd>Q</kbd> Barrel roll</span>
+        <span data-move="spin"><kbd>E</kbd> Flat spin</span>
+      </div>
+      <div id="trick" hidden>
+        <span id="trick-name"></span>
+        <span id="trick-angle"></span>
+        <span id="trick-reward" role="status"></span>
+      </div>
+      <aside class="flight-stats">
+        <div id="airtime" hidden>Air time <span></span></div>
+        <div id="pickup-notice" role="status" hidden></div>
+      </aside>
+    </div>
     <div id="start-lights">
       <button id="track-select" type="button" aria-haspopup="dialog" title="Choose track" hidden>
         <span><small>Choose track</small><strong data-track-name>Palm Bay</strong></span>
@@ -107,7 +124,7 @@
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg>
         </button>
         <div class="speed"><span id="speed">0</span><span class="unit">km/h</span><span id="drift" hidden>Drift</span></div>
-        <div class="nitro" title="Drift with Shift and steering to charge. Hold Space to boost.">
+        <div class="nitro" title="Land stunts, collect blue bolts or drift to charge. Hold Space to boost.">
           <div class="nitro-label">
             <svg viewBox="0 0 16 20" aria-hidden="true"><path d="M9 0h6l-5 7h6L3 20l3-9H0z"/></svg>
             <span id="nitro-state">Nitro</span>
@@ -123,6 +140,8 @@
         <span><kbd>W</kbd><kbd>S</kbd>Drive</span>
         <span><kbd>A</kbd><kbd>D</kbd>Steer</span>
         <span><kbd>Shift</kbd>Drift</span>
+        <span><kbd>Q</kbd>Roll</span>
+        <span><kbd>E</kbd>Spin</span>
         <span><kbd>R</kbd>Recover</span>
       </div>
       <div class="lighting" role="group" aria-label="Time of day">

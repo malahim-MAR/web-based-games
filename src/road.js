@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { createAsphalt } from './ground.js';
 import { drawingSurface } from './textures.js';
 
 // Sweep a [lateral offset, height] profile around the closed spline. Reuse
@@ -44,7 +43,7 @@ function createRails(track) {
   );
   const reflectors = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.055, 0.14, 0.48),
-    new THREE.MeshBasicMaterial({ color: 0xff7426 }), count,
+    new THREE.MeshBasicMaterial({ color: track.id === 'frost-ridge' ? 0x27d9ff : 0xff7426 }), count,
   );
   const transform = new THREE.Object3D();
   let instance = 0;
@@ -147,11 +146,11 @@ function createGrid(track) {
   return stripe;
 }
 
-export function createRoad(track, anisotropy) {
+export function createRoad(track, asphalt) {
   const road = new THREE.Group();
   const width = track.halfWidth;
   const surface = sweep(track, [[-width, 0], [width, 0]]);
-  road.add(new THREE.Mesh(surface, createAsphalt(anisotropy)));
+  road.add(new THREE.Mesh(surface, asphalt));
   road.add(createRails(track), ...createTurnSigns(track), createGrid(track));
   return road;
 }

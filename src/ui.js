@@ -1,5 +1,6 @@
 import { formatTime } from './race.js';
 import { cars } from './car-spec.js';
+import { drawTrackPreview } from './track-preview.js';
 
 const speed = document.querySelector('#speed');
 const controls = document.querySelector('.controls');
@@ -9,8 +10,12 @@ const fill = document.querySelector('#nitro-fill');
 const percent = document.querySelector('#nitro-percent');
 const nitroState = document.querySelector('#nitro-state');
 
-export function createMap({ sections }) {
+export function createMap({ sections, name, ramps }) {
   const map = document.querySelector('#course');
+  document.title = 'Apex Rush · ' + name;
+  for (const label of document.querySelectorAll('[data-track-name]')) label.textContent = name;
+  map.setAttribute('aria-label', name + ' circuit map');
+  document.querySelector('#view').setAttribute('aria-label', name + ' circuit');
   const marker = document.querySelector('#driver');
   const rivals = document.querySelectorAll('#rivals circle');
   const xs = sections.map(s => s.x);
@@ -22,6 +27,7 @@ export function createMap({ sections }) {
   map.setAttribute('viewBox', [left, top, width, height].join(' '));
   const path = sections.map(s => Math.round(s.x) + ',' + Math.round(s.z)).join(' ');
   map.querySelector('path').setAttribute('d', 'M' + path + 'Z');
+  markRamps(ramps);
   map.removeAttribute('hidden');
   function move(dot, racer) {
     const { x, z } = racer.drive.body.interpolatedPosition;
@@ -35,6 +41,85 @@ export function createMap({ sections }) {
       dot.style.display = racer.race.finished ? 'none' : '';
       move(dot, racer);
     });
+  };
+}
+
+function markRamps(ramps) {
+  const layer = document.querySelector('#ramp-markers');
+  layer.replaceChildren();
+  for (const ramp of ramps) {
+    const arrow = document.createElementNS(layer.namespaceURI, 'path');
+    const angle = Math.atan2(ramp.rz, ramp.rx) * 180 / Math.PI;
+    arrow.setAttribute('d', 'M -19 15 L 0 -19 L 19 15');
+    arrow.setAttribute('transform', `translate(${ramp.x} ${ramp.z}) rotate(${angle})`);
+    layer.append(arrow);
+  }
+}
+
+const tricks = { roll: 'Barrel roll', spin: 'Flat spin' };
+
+function trickName([first, second]) {
+  if (!second) return tricks[first];
+  if (first === second) return tricks[first] + ' ×2';
+  return first === 'roll' ? 'Roll + spin' : 'Spin + roll';
+}
+
+function nitroGain(amount) {
+  return '+' + Math.ceil(amount * 100 - 1e-8) + '% Nitro';
+}
+
+export function createStuntHud() {
+  const air = document.querySelector('#airtime');
+  const time = air.querySelector('span');
+  const pickup = document.querySelector('#pickup-notice');
+  const hint = document.querySelector('#stunt-hint');
+  const trick = document.querySelector('#trick');
+  const name = document.querySelector('#trick-name');
+  const angle = document.querySelector('#trick-angle');
+  const reward = document.querySelector('#trick-reward');
+  let airUntil = 0;
+  let pickupUntil = 0;
+  let trickUntil = 0;
+  return ({ drive, race, pickup: gained }, recovering) => {
+    if (!race.running || recovering) {
+      airUntil = pickupUntil = trickUntil = 0;
+      air.hidden = pickup.hidden = trick.hidden = hint.hidden = true;
+      return;
+    }
+    const { airTime, landing, approaching } = drive.jump;
+    const { active, completed, queued, result, canStart, roll, spin } = drive.stunts;
+    hint.hidden = !(approaching || (canStart && !completed.length));
+    if (!hint.hidden) hint.dataset.queued = queued ?? '';
+    if (result) {
+      trickUntil = race.totalTime + 1.6;
+      name.textContent = trickName(result.moves);
+      angle.hidden = true;
+      reward.hidden = false;
+      reward.textContent = result.gained > 0 ? nitroGain(result.gained) : 'Tank full';
+      trick.classList.add('landed');
+    } else if (active || completed.length) {
+      trickUntil = 0;
+      name.textContent = active ? trickName([...completed, active]) : trickName(completed);
+      const degrees = active ? Math.floor(Math.abs(roll || spin) * 180 / Math.PI) : 360;
+      angle.textContent = degrees + '°';
+      angle.hidden = false;
+      reward.hidden = true;
+      trick.classList.remove('landed');
+    }
+    trick.hidden = !active && !completed.length && race.totalTime >= trickUntil;
+    if (airTime || landing) {
+      time.textContent = (airTime || landing).toFixed(2) + ' s';
+      airUntil = race.totalTime + 0.65;
+    }
+    if (gained > 0) {
+      pickup.textContent = nitroGain(gained);
+      pickupUntil = race.totalTime + 0.85;
+    }
+    if ((gained > 0 || result?.gained) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      meter.animate([{ boxShadow: '0 0 24px 6px #49eaff' }, { boxShadow: 'none' }], 480);
+    }
+    air.hidden = race.totalTime >= airUntil;
+    pickup.hidden = race.totalTime >= pickupUntil;
   };
 }
 
@@ -98,6 +183,7 @@ export function createTiming(track) {
 
 export function bindRaceControls(begin, restart, resetGrid) {
   const start = document.querySelector('#start-race');
+  const tracks = document.querySelector('#track-select');
   const signal = document.querySelector('#countdown');
   const results = document.querySelector('#results');
   const splits = document.querySelector('#splits');
@@ -110,6 +196,10 @@ export function bindRaceControls(begin, restart, resetGrid) {
   document.querySelector('#choose-next').addEventListener('click', () => {
     resetGrid();
     document.querySelector('#garage').click();
+  });
+  document.querySelector('#choose-track-next').addEventListener('click', () => {
+    resetGrid();
+    tracks.click();
   });
   results.addEventListener('cancel', event => {
     event.preventDefault();
@@ -130,11 +220,11 @@ export function bindRaceControls(begin, restart, resetGrid) {
   return {
     grid() {
       results.close();
-      start.hidden = false;
+      tracks.hidden = start.hidden = false;
       showSignal('');
     },
     signal(text) {
-      start.hidden = true;
+      tracks.hidden = start.hidden = true;
       showSignal(text);
     },
     finish(race, id, position) {
@@ -176,6 +266,46 @@ export function bindSoundControls(sound) {
   refresh();
 }
 
+function bindPicker(dialog, triggers, pause, resume) {
+  for (const trigger of triggers) {
+    trigger.addEventListener('click', () => {
+      pause();
+      dialog.showModal();
+    });
+  }
+  dialog.querySelector('.picker-title button').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => {
+    resume();
+    const start = document.querySelector('#start-race');
+    if (!start.hidden) start.focus();
+  });
+}
+
+export function bindTracks(tracks, select, pause, resume) {
+  const dialog = document.querySelector('#track-picker');
+  const list = document.querySelector('#tracks');
+  let active = tracks[0];
+  for (const track of tracks) {
+    const button = document.createElement('button');
+    const name = document.createElement('strong');
+    const info = document.createElement('small');
+    name.textContent = track.name;
+    info.textContent = (track.length / 1000).toFixed(2) + ' km';
+    button.append(drawTrackPreview(track), name, info);
+    button.setAttribute('aria-pressed', String(track === active));
+    button.addEventListener('click', () => {
+      if (track !== active) {
+        select(track);
+        active = track;
+        for (const item of list.children) item.setAttribute('aria-pressed', String(item === button));
+      }
+      dialog.close();
+    });
+    list.append(button);
+  }
+  bindPicker(dialog, document.querySelectorAll('#track-select, #track-location'), pause, resume);
+}
+
 export function bindGarage(initial, select, pause, resume, restart) {
   const dialog = document.querySelector('#picker');
   const list = document.querySelector('#cars');
@@ -199,28 +329,21 @@ export function bindGarage(initial, select, pause, resume, restart) {
     list.append(button);
   }
   document.querySelector('#restart').addEventListener('click', restart);
-  document.querySelector('#garage').addEventListener('click', () => {
-    pause();
-    dialog.showModal();
-  });
-  document.querySelector('#close-picker').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => {
-    resume();
-    // Enter should start the new grid after a car swap.
-    const start = document.querySelector('#start-race');
-    if (!start.hidden) start.focus();
-  });
+  bindPicker(dialog, [document.querySelector('#garage')], pause, resume);
 }
 
 export function bindSceneControls(setLighting) {
   const choices = document.querySelectorAll('[data-light]');
+  function markLighting(name) {
+    for (const button of choices) {
+      button.setAttribute('aria-pressed', String(button.dataset.light === name));
+    }
+  }
   for (const choice of choices) {
     choice.addEventListener('click', () => {
       if (choice.getAttribute('aria-pressed') === 'true') return;
       setLighting(choice.dataset.light);
-      for (const button of choices) {
-        button.setAttribute('aria-pressed', String(button === choice));
-      }
+      markLighting(choice.dataset.light);
     });
   }
 
@@ -248,4 +371,5 @@ export function bindSceneControls(setLighting) {
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !document.fullscreenElement) expand(false);
   });
+  return markLighting;
 }
