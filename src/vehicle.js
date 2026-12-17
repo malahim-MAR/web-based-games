@@ -1,22 +1,49 @@
 import { Body, Box, Plane, Quaternion, RaycastVehicle, Vec3, World } from 'cannon-es';
-import { chassis, wheels } from './car-spec.js';
+import { cars } from './car-spec.js';
 
 const step = 1 / 120;
 const topSpeed = 50; // m/s
+const boostSpeed = 68;
+const tankDuration = 2.5; // seconds of boost at full charge
+const driftThreshold = 0.04; // radians of tire slip
 const reverseSpeed = 12;
 const gravity = 9.81;
 const stiffness = 62;
 const restLength = 0.24;
 // Cannon scales each spring force by the chassis mass. At rest the four
 // springs each carry a quarter of the weight.
-const loadedLength = restLength - gravity / (wheels.length * stiffness);
+const loadedLength = restLength - gravity / (4 * stiffness);
 const up = new Vec3(0, 1, 0);
 const nose = new Vec3(0, 0, -1);
 const normalGrip = 8.5;
 
+export function steeringLimit(speed) {
+  return 0.48 / (1 + 0.012 * Math.abs(speed) + 0.0048 * speed * speed);
+}
+
+// All drivers share one clock in a race. Run contact tests after each tick,
+// even if one render frame spans several suspension updates.
+export function createStepper(tick) {
+  let accumulator = 0;
+  return {
+    reset() { accumulator = 0; },
+    advance(seconds, ...args) {
+      accumulator += Math.min(seconds, 0.1);
+      while (accumulator >= step - 1e-10) {
+        accumulator = Math.max(0, accumulator - step);
+        if (tick(step, ...args) === false) {
+          accumulator = 0;
+          return 1;
+        }
+      }
+      return accumulator / step;
+    },
+  };
+}
+
 // Planar segment colliders keep rail impacts out of the suspension rays.
-// At 120 Hz the car travels at most 42 cm per tick at its current top speed.
-function separateFromRail(track, body, centre) {
+// Even under nitro the car travels less than 60 cm per physics tick.
+function separateFromRail(track, body, centre, chassis) {
   const { position, quaternion } = body;
   const side = Math.sign(centre.offset);
   const edge = side > 0 ? 'right' : 'left';
@@ -26,7 +53,7 @@ function separateFromRail(track, body, centre) {
   const fz = forward.z * scale;
   let depth = 0;
   let hit;
-  // Allow for the Diablo's mirrors and nose beyond the rigid body's box.
+  // Allow for the mirrors and bumpers beyond the rigid body's box.
   for (const length of [chassis.front, -chassis.rear]) {
     for (const width of [-chassis.mirrorWidth / 2, chassis.mirrorWidth / 2]) {
       const corner = {
@@ -67,7 +94,7 @@ function deflect(velocity, { nx, nz, fx, fz, hit }) {
   return Math.atan2(gear * cross, gear * dot);
 }
 
-export function createTestDrive(track) {
+export function createTestDrive(track, { chassis, wheels } = cars.diablo) {
   const world = new World({ gravity: new Vec3(0, -gravity, 0) });
   const floor = new Body({ mass: 0, shape: new Plane() });
   floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
@@ -83,7 +110,8 @@ export function createTestDrive(track) {
   });
   // Only the suspension normally touches the ground. The raised hull is a
   // collision proxy, with the centre of mass kept low for cornering.
-  body.addShape(new Box(new Vec3(width / 2, height / 2, length / 2)), new Vec3(0, 0.065, -0.09));
+  body.addShape(new Box(new Vec3(width / 2, height / 2, length / 2)),
+    new Vec3(0, 0.065, (chassis.rear - chassis.front) / 2));
   const vehicle = new RaycastVehicle({
     chassisBody: body, indexRightAxis: 0, indexUpAxis: 1, indexForwardAxis: 2,
   });
@@ -111,8 +139,15 @@ export function createTestDrive(track) {
   let steering = 0;
   let shiftDelay = 0;
   let braking = false;
-  let accumulator = 0;
+  let road;
   let deflection = 0;
+  let impactSpeed = 0;
+  let contactSlip = 0;
+  let slip = 0;
+  let nitro = 0;
+  let boosting = false;
+  let needsRelease = false;
+  const wheelbase = wheels[2].z - wheels[0].z;
   const correction = new Quaternion();
 
   function forwardSpeed() {
@@ -120,14 +155,20 @@ export function createTestDrive(track) {
     return -local.z;
   }
 
-  function resolveGuardrails() {
-    const centre = track.project(body.position);
-    const nearRail = Math.abs(centre.offset) >= track.halfWidth - 3;
+  function resolveGuardrails(pushed = false) {
+    const centre = track.project(body.position, undefined, road?.index);
+    road = centre;
+    const nearRail = Math.abs(centre.offset) >= track.halfWidth - 3.3;
     if (nearRail) {
-      const contact = separateFromRail(track, body, centre);
-      if (contact) deflection = deflect(body.velocity, contact) || deflection;
+      const contact = separateFromRail(track, body, centre, chassis);
+      if (contact) {
+        road = track.project(body.position, undefined, centre.index);
+        const { nx, nz } = contact;
+        impactSpeed = Math.max(impactSpeed, nx * body.velocity.x + nz * body.velocity.z);
+        deflection = deflect(body.velocity, contact) || deflection;
+      }
     }
-    if (!deflection) return;
+    if (!deflection || pushed) return;
     const turn = Math.max(-7 * step, Math.min(7 * step, deflection));
     correction.setFromAxisAngle(up, turn);
     correction.mult(body.quaternion, body.quaternion);
@@ -136,7 +177,23 @@ export function createTestDrive(track) {
     body.aabbNeedsUpdate = true;
     deflection -= turn;
     // Pivoting the nose clear can swing the opposite corner into a rail.
-    if (nearRail) separateFromRail(track, body, centre);
+    if (nearRail && separateFromRail(track, body, centre, chassis)) {
+      road = track.project(body.position, undefined, centre.index);
+    }
+  }
+
+  function spendNitro(input, speed, grounded) {
+    // Latch an empty tank until key-up, so drifting can't alternate charge
+    // and boost every other tick while Space is held.
+    if (!input.boost) needsRelease = false;
+    else if (nitro === 0) needsRelease = true;
+    const canBoost = input.boost && !needsRelease && grounded && !input.reverse &&
+      speed >= -0.03 && shiftDelay === 0;
+    const burn = canBoost ? Math.min(nitro, step / tankDuration) : 0;
+    nitro -= burn;
+    if (nitro < 1e-10) nitro = 0;
+    boosting = burn > 0 && nitro > 0;
+    return burn;
   }
 
   function drive(input) {
@@ -144,6 +201,8 @@ export function createTestDrive(track) {
     const magnitude = Math.abs(speed);
     const pedal = Number(input.forward) - Number(input.reverse);
     const turn = Number(input.left) - Number(input.right);
+    const grounded = vehicle.numWheelsOnGround >= 3;
+    const burn = spendNitro(input, speed, grounded);
 
     // Holding the opposite pedal brakes first, then engages the other gear.
     braking = (input.forward && input.reverse) || pedal * speed < -0.03;
@@ -152,6 +211,11 @@ export function createTestDrive(track) {
     if (braking) {
       deceleration = 24;
       shiftDelay = 0.15;
+    } else if (burn > 0) {
+      // Drive all four wheels through Cannon. Scale the last partial tick
+      // so even a short drift earns exactly its share of the burst.
+      const fraction = burn * tankDuration / step;
+      throttle = 37 * (1 - (speed / boostSpeed) ** 2) * fraction;
     } else if (!pedal || shiftDelay > 0) {
       deceleration = 3 + 0.002 * speed * speed;
       shiftDelay = pedal ? Math.max(0, shiftDelay - step) : 0;
@@ -161,26 +225,39 @@ export function createTestDrive(track) {
       throttle = pedal * power * (1 - (speed / limit) ** 2);
     }
 
-    // Steer only the front tires. Lateral tire impulses turn the body,
-    // including when backing up.
+    // Apply a controlled tire slip angle to the contact patches. The steering
+    // difference turns the chassis, while the common angle lets its tail
+    // rotate outward. Increase available slip with speed and unwind on release.
     steering += (turn - steering) * (1 - Math.exp(-(turn ? 10 : 16) * step));
-    const angle = steering * 0.48 / (1 + 0.012 * magnitude + 0.0048 * speed * speed);
+    const sliding = input.drift && turn && speed > 9 && !deflection && grounded;
+    const goal = sliding ? steering * Math.min(0.285, (speed - 9) * 0.012) : 0;
+    const change = (goal - slip) * (1 - Math.exp(-(sliding ? 6 : 8) * step));
+    slip += change;
+    if (!sliding && Math.abs(slip) < 0.001) slip = 0;
+    const amount = Math.min(1, Math.abs(slip) / 0.25);
+    if (sliding && Math.abs(slip) > driftThreshold && !burn) {
+      nitro = Math.min(1, nitro + step * (0.2 + 0.14 * amount));
+    }
+    const angle = steering * steeringLimit(speed);
+    const countersteer = change / step * wheelbase / Math.max(12, speed);
+    const frontAngle = angle * (1 + 0.21 * amount) + countersteer - slip;
     // Cannon expects engine force in newtons but brake as impulse per step.
     const force = mass * throttle / wheels.length;
     const brake = mass * Math.min(magnitude, deceleration * step) / wheels.length;
     for (let i = 0; i < wheels.length; i++) {
       const wheel = vehicle.wheelInfos[i];
       // Briefly ease side grip while the nose swings free of a rail.
-      wheel.frictionSlip = deflection ? 0.55 : normalGrip;
+      wheel.frictionSlip = deflection || contactSlip > 0 ? 0.55 : normalGrip - amount * 3.5;
       const pose = wheelPoses[i];
       pose.previousLength = wheel.suspensionLength;
-      pose.previousSteer = wheel.steering;
+      pose.previousSteer = wheel.isFrontWheel ? wheel.steering : 0;
       pose.previousRoll = wheel.rotation;
-      vehicle.setSteeringValue(wheel.isFrontWheel ? angle : 0, i);
+      vehicle.setSteeringValue(wheel.isFrontWheel ? frontAngle : -slip, i);
       vehicle.applyEngineForce(force, i);
       vehicle.setBrake(brake, i);
     }
     world.step(step);
+    contactSlip = Math.max(0, contactSlip - step);
     if (track) resolveGuardrails();
     // Cannon locks visual rotation under any brake impulse, even coasting.
     // Let the tires keep rolling with the contact patch until stopped.
@@ -192,30 +269,33 @@ export function createTestDrive(track) {
     }
   }
 
+  const solo = createStepper((dt, input, onStep) => {
+    drive(input);
+    onStep?.(body.previousPosition, body.position, dt);
+  });
+
   function advance(seconds, input, onStep) {
-    // Limit catch-up work after a dropped frame or a tab switch.
-    accumulator += Math.min(seconds, 0.1);
-    // Round off tiny remainders so a 144 Hz display doesn't lose a tick
-    // when the accumulated time lands just below the step boundary.
-    while (accumulator >= step - 1e-10) {
-      drive(input);
-      onStep?.(body.previousPosition, body.position, step);
-      accumulator = Math.max(0, accumulator - step);
-    }
-    const blend = accumulator / step;
+    impactSpeed = 0;
+    interpolate(solo.advance(seconds, input, onStep));
+  }
+
+  function interpolate(blend) {
     body.previousPosition.lerp(body.position, blend, body.interpolatedPosition);
     body.previousQuaternion.slerp(body.quaternion, blend, body.interpolatedQuaternion);
     for (let i = 0; i < wheels.length; i++) {
       const wheel = vehicle.wheelInfos[i];
       const pose = wheelPoses[i];
       pose.length = pose.previousLength + (wheel.suspensionLength - pose.previousLength) * blend;
-      pose.steer = pose.previousSteer + (wheel.steering - pose.previousSteer) * blend;
+      pose.steer = wheel.isFrontWheel ? pose.previousSteer + (wheel.steering - pose.previousSteer) * blend : 0;
       pose.roll = pose.previousRoll + (wheel.rotation - pose.previousRoll) * blend;
     }
   }
 
-  function reset(gate) {
-    accumulator = steering = shiftDelay = deflection = 0;
+  function reset(gate, keepNitro = false) {
+    solo.reset();
+    steering = shiftDelay = deflection = slip = impactSpeed = contactSlip = 0;
+    if (!keepNitro) nitro = 0;
+    boosting = needsRelease = false;
     braking = false;
     body.position.copy(body.initPosition);
     body.quaternion.copy(body.initQuaternion);
@@ -223,6 +303,7 @@ export function createTestDrive(track) {
       body.position.set(gate.x, rideHeight, gate.z);
       body.quaternion.setFromEuler(0, Math.atan2(-gate.rz, gate.rx), 0);
     }
+    road = track?.project(body.position);
     body.previousPosition.copy(body.position);
     body.previousQuaternion.copy(body.quaternion);
     body.interpolatedPosition.copy(body.position);
@@ -255,11 +336,27 @@ export function createTestDrive(track) {
 
   reset();
   return {
-    body, vehicle, wheelPoses, advance, reset,
+    body, vehicle, wheelPoses, advance, reset, chassis, wheels,
+    tick: drive, interpolate, wheelbase,
+    beginFrame() { impactSpeed = 0; },
+    afterContact(speed) {
+      impactSpeed = Math.max(impactSpeed, speed);
+      // Let tires slide briefly instead of tripping the suspension as two
+      // cars press together. Both drivers keep full throttle and steering.
+      if (speed > 0.1) contactSlip = Math.max(contactSlip, Math.min(0.4, 0.08 + speed * 0.015));
+      body.aabbNeedsUpdate = true;
+      if (track) resolveGuardrails(true);
+    },
+    get road() { return road; },
+    get slipAngle() { return slip; },
+    get impactSpeed() { return impactSpeed; },
+    get drifting() { return Math.abs(slip) > driftThreshold; },
+    get nitro() { return nitro; },
+    get boosting() { return boosting; },
     get isMoving() {
       return body.velocity.lengthSquared() > 1e-6 || body.angularVelocity.lengthSquared() > 1e-6 ||
         Math.abs(steering) > 0.001 || vehicle.numWheelsOnGround < 4 ||
-        shiftDelay > 0 || deflection !== 0 || braking;
+        shiftDelay > 0 || deflection !== 0 || slip !== 0 || braking;
     },
     get speed() { return forwardSpeed(); },
     get braking() { return braking; },

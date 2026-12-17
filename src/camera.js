@@ -2,8 +2,8 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 
 const followRate = 9;
 const aimRate = 14;
-const distance = 7.65;
-const height = 2.6;
+const boostKick = 9; // degrees of vertical FOV
+const up = new Vector3(0, 1, 0);
 
 export function createChaseCamera(track) {
   const camera = new PerspectiveCamera(53, 1, 0.1, 1600);
@@ -14,11 +14,22 @@ export function createChaseCamera(track) {
   const position = new Vector3();
   const target = new Vector3();
   const focus = new Vector3();
+  let distance = 7.65;
+  let height = 2.6;
+  let kick = 0;
 
-  function frameCar(body) {
+  function setKick(degrees) {
+    if (kick === degrees) return;
+    kick = degrees;
+    camera.fov = baseFov(camera.aspect) + kick;
+    camera.updateProjectionMatrix();
+  }
+
+  function frameCar(body, slip) {
     // Match the interpolated GLB pose. Ignore roll and suspension pitch.
     forward.set(0, 0, -1).applyQuaternion(body.interpolatedQuaternion);
-    forward.setY(0).normalize();
+    // During a drift, bias the view toward the path of travel.
+    forward.setY(0).normalize().applyAxisAngle(up, -0.82 * slip);
     velocity.copy(body.velocity).setY(0);
     const origin = body.interpolatedPosition;
     desiredPosition.copy(origin).addScaledVector(forward, -distance);
@@ -41,21 +52,25 @@ export function createChaseCamera(track) {
     // If a rail shortens the view, rise and bring the focus back toward
     // the roof so the rear bumper stays visible even when backing into it.
     const gap = Math.hypot(camera.position.x - origin.x, camera.position.z - origin.z);
-    camera.position.y += Math.max(0, 7 - gap);
-    const clearance = MathUtils.smoothstep(gap, 5, distance);
+    camera.position.y += Math.max(0, distance - 0.65 - gap);
+    const clearance = MathUtils.smoothstep(gap, distance - 2.65, distance);
     focus.copy(origin).setY(0.55).lerp(target, clearance);
     camera.lookAt(focus);
   }
 
-  function reset(body) {
-    frameCar(body);
+  function reset(body, chassis) {
+    setKick(0);
+    const extra = (chassis?.rear ?? 2.18) - 2.18;
+    distance = 7.65 + extra;
+    height = 2.6 + extra * 0.34;
+    frameCar(body, 0);
     position.copy(desiredPosition);
     target.copy(desiredTarget);
     aim(body.interpolatedPosition);
   }
 
-  function update(body, seconds) {
-    frameCar(body);
+  function update(body, seconds, slip = 0, boosting = false) {
+    frameCar(body, slip);
     // Exponential lerps have the same response time at different frame rates.
     // Carry the moving car's translation through each filter. A little lag
     // in the rear position lets the view pull back gently under acceleration.
@@ -64,21 +79,30 @@ export function createChaseCamera(track) {
     position.lerp(desiredPosition, follow).addScaledVector(velocity, seconds * (1 - follow) * 0.87);
     target.lerp(desiredTarget, look).addScaledVector(velocity, seconds * (1 - look));
     aim(body.interpolatedPosition);
+    // A quick push into a wider view and a gentler return to normal.
+    const goal = boosting ? boostKick : 0;
+    const next = MathUtils.damp(kick, goal, boosting ? 17 : 7, seconds);
+    setKick(Math.abs(goal - next) < 0.01 ? goal : next);
   }
 
   return {
     camera, reset, update,
+    resize(width, height) { frameCamera(camera, width, height, kick); },
     get isSettling() {
-      return position.distanceToSquared(desiredPosition) > 1e-6 ||
+      return kick > 0 || position.distanceToSquared(desiredPosition) > 1e-6 ||
         target.distanceToSquared(desiredTarget) > 1e-6;
     },
   };
 }
 
-export function frameCamera(camera, width, height) {
-  camera.aspect = width / height;
+function baseFov(aspect) {
   // Keep the rear corners on screen in portrait, including during impacts.
-  const portraitFov = 2 * Math.atan(0.46 / camera.aspect) * 180 / Math.PI;
-  camera.fov = Math.min(98, Math.max(53, portraitFov));
+  const portraitFov = 2 * Math.atan(0.46 / aspect) * 180 / Math.PI;
+  return Math.min(98, Math.max(53, portraitFov));
+}
+
+export function frameCamera(camera, width, height, kick = 0) {
+  camera.aspect = width / height;
+  camera.fov = baseFov(camera.aspect) + kick;
   camera.updateProjectionMatrix();
 }

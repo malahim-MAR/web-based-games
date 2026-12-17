@@ -1,10 +1,18 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import diabloUrl from '../assets/2000_lamborghini_diablo_gt.glb?url';
-import { chassis, wheels } from './car-spec.js';
+import gtoUrl from '../assets/1965_pontiac_gto.glb?url';
+import hammerheadUrl from '../assets/2023_hammerhead_-_horizon_motorsport_trans-am.glb?url';
+import franknsteinUrl from '../assets/2027_frank_stephenson_design_franknstein.glb?url';
+import { cars } from './car-spec.js';
 import { drawingSurface } from './textures.js';
 
-function createShadow() {
+const urls = {
+  diablo: diabloUrl, gto: gtoUrl, hammerhead: hammerheadUrl, franknstein: franknsteinUrl,
+};
+
+function createShadow(chassis) {
   const ctx = drawingSurface(128, 256);
   // Only the blurred shadow falls on the canvas. Keep its caster offscreen.
   ctx.shadowOffsetX = 160;
@@ -14,46 +22,111 @@ function createShadow() {
   ctx.roundRect(-142, 31, 92, 190, 19);
   ctx.fill();
   const shadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.94, 5.4),
+    new THREE.PlaneGeometry(chassis.mirrorWidth + 0.76, chassis.length + 1.05),
     new THREE.MeshBasicMaterial({
       map: new THREE.CanvasTexture(ctx.canvas), transparent: true, opacity: 0.94, depthWrite: false,
     }),
   );
   shadow.rotation.order = 'YXZ';
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.009;
+  shadow.position.set(0, 0.009, (chassis.rear - chassis.front) / 2);
   return shadow;
 }
 
-function rigWheels(model, sprung) {
+// The GTO combines all four wheels in each material mesh. Split the triangles
+// by quadrant once, sharing the transformed vertex buffers across the hubs.
+function rigGto(model, hubs) {
+  model.updateWorldMatrix(true, true);
+  const parts = [];
+  model.traverse(part => {
+    if (part.isMesh && ['tire', 'disk', 'rims', 'Caliper', 'phong16'].includes(part.material.name)) {
+      parts.push(part);
+    }
+  });
+  for (const part of parts) {
+    const source = part.geometry.applyMatrix4(part.matrixWorld);
+    const p = source.attributes.position;
+    const index = source.index.array;
+    const groups = hubs.map(() => []);
+    for (let i = 0; i < index.length; i += 3) {
+      const v = index[i];
+      const group = (p.getZ(v) > 0 ? 2 : 0) + (p.getX(v) > 0 ? 1 : 0);
+      groups[group].push(v, index[i + 1], index[i + 2]);
+    }
+    groups.forEach((indices, i) => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.attributes = source.attributes;
+      geometry.setIndex(indices);
+      const { hub, axle } = hubs[i];
+      const fixed = ['Caliper', 'phong16'].includes(part.material.name);
+      (fixed ? hub : axle).attach(new THREE.Mesh(geometry, part.material));
+    });
+    part.removeFromParent();
+  }
+}
+
+function rigWheels(model, sprung, id) {
   // The exported pivots are inboard of the tires. Reparent around the actual
   // hub centres, preserving the GLB transforms. Calipers steer but never spin.
-  return wheels.map(({ name, x, z, radius }, index) => {
-    const tire = model.getObjectByName(`3DWheel_${name}`);
-    const caliper = model.getObjectByName(`Calliper_${name}_0${index + 2}`);
+  const { wheels, chassis } = cars[id];
+  const hubs = wheels.map(({ name, x, z, radius }, index) => {
     const hub = new THREE.Group();
     const axle = new THREE.Group();
     hub.position.set(x, radius - chassis.rideHeight, z);
     sprung.add(hub);
     hub.add(axle);
-    axle.attach(tire);
-    hub.attach(caliper);
+    if (id === 'franknstein') {
+      // This car is skinned. Move its wheel and caliper bones separately
+      // while preserving the bind pose of the body and interior.
+      axle.attach(model.getObjectByName(`Wheel_${name}_${5 + 2 * index}`));
+      hub.attach(model.getObjectByName(`Calliper_${name}_${6 + 2 * index}`));
+    } else if (id !== 'gto') {
+      axle.attach(model.getObjectByName(`3DWheel_${name}`));
+      hub.attach(model.getObjectByName(`Calliper_${name}_0${index + 2}`));
+    }
     return { hub, axle };
   });
+  if (id === 'gto') rigGto(model, hubs);
+  return hubs;
 }
 
-export async function loadCar() {
-  const { scene: model } = await new GLTFLoader().loadAsync(diabloUrl);
-  // This asset faces +Z and measures 0.04476 scene units nose to tail.
-  model.scale.setScalar(100);
+// Keep the original vertices, materials, skinning and wheel rigs. Only the
+// index buffers change when the same model goes from rival to player.
+async function prepareRivalGeometry(model) {
+  const levels = new Map();
+  if (MeshoptSimplifier.supported) {
+    await MeshoptSimplifier.ready;
+    model.traverse(({ geometry }) => {
+      if (!geometry || levels.has(geometry) || geometry.groups.length) return;
+      const { index, attributes: { position } } = geometry;
+      if (!index || index.count < 3000 || index.array.BYTES_PER_ELEMENT < 2 ||
+          position.isInterleavedBufferAttribute || !(position.array instanceof Float32Array)) return;
+      const [indices] = MeshoptSimplifier.simplify(
+        index.array, position.array, 3, Math.floor(index.count * 0.22 / 3) * 3, 0.004,
+      );
+      levels.set(geometry, { original: index, reduced: new THREE.BufferAttribute(indices, 1) });
+    });
+  }
+  return rival => {
+    for (const [geometry, level] of levels) {
+      geometry.setIndex(rival ? level.reduced : level.original);
+    }
+  };
+}
+
+export async function loadCar(id) {
+  const { scene: model } = await new GLTFLoader().loadAsync(urls[id]);
+  const { chassis, offsetY, offsetZ, scale = 100 } = cars[id];
+  model.scale.setScalar(scale);
   model.rotation.y = Math.PI;
-  model.position.set(0, 0.002 - chassis.rideHeight, -0.027);
+  model.position.set(0, offsetY - chassis.rideHeight, offsetZ);
   const car = new THREE.Group();
   const sprung = new THREE.Group();
-  const shadow = createShadow();
+  const shadow = createShadow(chassis);
   car.add(sprung, shadow);
   sprung.add(model);
-  const hubs = rigWheels(model, sprung);
+  const hubs = rigWheels(model, sprung, id);
+  car.setRival = await prepareRivalGeometry(sprung);
 
   let redGlass, clearGlass;
   model.traverse(part => {
@@ -65,7 +138,11 @@ export async function loadCar() {
       material.depthWrite = false;
       material.forceSinglePass = true;
     }
-    if (material.name === 'Red_glass') redGlass = material;
+    if (material.name.toLowerCase() === 'red_glass') redGlass = material;
+    if (id === 'franknstein' && material.name === 'LightA') {
+      redGlass = material;
+      redGlass.emissiveMap = material.map;
+    }
     if (material.name === 'Light_glass') clearGlass = material;
   });
 
@@ -83,9 +160,11 @@ export async function loadCar() {
       hub.rotation.y = pose.steer;
       axle.rotation.x = -pose.roll;
     }
-    redGlass.emissive.setHex(drive.braking ? 0xff2510 : 0x970000);
-    redGlass.emissiveIntensity = drive.braking ? 5 : 1;
-    clearGlass.emissive.setHex(drive.speed < -0.1 ? 0xfff3da : 0x000000);
+    if (redGlass) {
+      redGlass.emissive.setHex(drive.braking ? 0xff2510 : 0x970000);
+      redGlass.emissiveIntensity = drive.braking ? 5 : 1;
+    }
+    clearGlass?.emissive.setHex(drive.speed < -0.1 ? 0xfff3da : 0x000000);
   };
   return car;
 }

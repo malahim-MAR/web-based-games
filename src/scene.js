@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { createChaseCamera, frameCamera } from './camera.js';
+import { createChaseCamera } from './camera.js';
 import { createGround } from './ground.js';
 import { createSkybox } from './skybox.js';
 import { createBackdrop } from './backdrop.js';
 import { createRoad } from './road.js';
+import { createSkids } from './skids.js';
 
 const lighting = {
   day: {
@@ -26,27 +27,48 @@ const lighting = {
   },
 };
 
-export async function createScene(canvas, context, drive, car, track) {
+export async function createScene(canvas, context, field, models, track) {
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   const scene = new THREE.Scene();
   const chase = createChaseCamera(track);
   const { camera } = chase;
-  chase.reset(drive.body);
+  chase.reset(field.player.drive.body, field.player.drive.chassis);
+  const skids = createSkids();
   const sky = createSkybox();
   const background = createBackdrop(track);
   const road = createRoad(track, renderer.capabilities.getMaxAnisotropy());
   const ground = createGround();
   const ambient = new THREE.HemisphereLight(0xffffff, 0x82748f, 1.65);
   const sun = new THREE.DirectionalLight();
-  scene.add(sky, background, ground, road, ambient, sun, car);
+  const cars = new THREE.Group();
+  cars.add(...Object.values(models));
+  function setRoles() {
+    for (const racer of field.racers) models[racer.id].setRival(racer !== field.player);
+  }
+  setRoles();
+  scene.add(sky, background, ground, road, skids, ambient, sun, cars);
   const reflections = new THREE.PMREMGenerator(renderer);
   let environment;
   let currentLighting;
 
+  function syncCars() {
+    const origin = field.player.drive.body.interpolatedPosition;
+    for (const racer of field.racers) {
+      const car = models[racer.id];
+      const position = racer.drive.body.interpolatedPosition;
+      car.visible = !racer.retired && position.distanceSquared(origin) < 220 ** 2;
+      if (car.visible) car.sync(racer.drive);
+    }
+  }
+
   function render(seconds = 0) {
-    car.sync(drive);
-    if (seconds > 0) chase.update(drive.body, seconds);
-    background.recenter(car.position);
+    const { id, drive } = field.player;
+    syncCars();
+    if (seconds > 0) {
+      chase.update(drive.body, seconds, drive.slipAngle, drive.boosting);
+      skids.updateMarks(drive);
+    }
+    background.recenter(models[id].position);
     renderer.render(scene, camera);
   }
 
@@ -61,21 +83,22 @@ export async function createScene(canvas, context, drive, car, track) {
     background.setLighting(name);
 
     // Capture Palm Bay for the GLB's metallic paint only when lighting changes.
-    car.visible = false;
+    const car = models[field.player.id];
+    cars.visible = false;
     scene.environment = null;
     environment?.dispose();
     environment = reflections.fromScene(scene, 0, 0.1, camera.far, {
       size: 128, position: new THREE.Vector3(car.position.x, 1.2, car.position.z),
     });
     scene.environment = environment.texture;
-    car.visible = true;
+    cars.visible = true;
   }
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height) return;
     renderer.setDrawingBufferSize(width, height, Math.min(window.devicePixelRatio, 2));
-    frameCamera(camera, width, height);
+    chase.resize(width, height);
     render();
   }
 
@@ -84,16 +107,20 @@ export async function createScene(canvas, context, drive, car, track) {
     render();
   }
 
+  syncCars();
   applyLighting('sunset');
   // Finish compiling the GLB materials before the first driving input.
   await renderer.compileAsync(scene, camera);
   canvas.addEventListener('webglcontextrestored', () => setLighting(currentLighting));
   return {
     resize, setLighting, render,
-    resetCamera() {
-      chase.reset(drive.body);
+    resetCamera(nextField = field) {
+      field = nextField;
+      setRoles();
+      const { drive } = field.player;
+      chase.reset(drive.body, drive.chassis);
+      skids.clearMarks();
       render();
     },
-    get isSettling() { return chase.isSettling; },
   };
 }
